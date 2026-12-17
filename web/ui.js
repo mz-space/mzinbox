@@ -302,8 +302,11 @@
   const placeUp = (anchor, menu) => {
     menu.classList.remove('up');
     const a = anchor.getBoundingClientRect();
-    const mh = Math.min(menu.scrollHeight, 300) + 8;
-    if (innerHeight - a.bottom < mh && a.top > mh) menu.classList.add('up');
+    const box = anchor.closest('.drawer-body')?.getBoundingClientRect() || { top: 0, bottom: innerHeight };
+    const mh = Math.min(menu.scrollHeight, 300) + 10;
+    const below = box.bottom - a.bottom;
+    const above = a.top - box.top;
+    if (below < mh && above > below) menu.classList.add('up');
   };
 
   // ── dropdown: a keyboard-accessible listbox replacing <select> ─────────

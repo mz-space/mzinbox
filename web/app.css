@@ -182,9 +182,11 @@ input[type=number].field::-webkit-inner-spin-button, input[type=number].field::-
 .dd-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd-btn .chev { width: 16px; height: 16px; color: var(--text-dim); transition: transform .18s; }
 .dd-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
-.dd.sm .dd-btn { height: 38px; font-size: 13.5px; padding: 0 10px 0 12px; border-radius: var(--r-sm); }
+.dd.sm .dd-btn { height: 36px; font-size: 12.5px; font-weight: 600; padding: 0 10px 0 12px; border-radius: var(--r-sm); }
+.dd.full { display: block; width: 100%; }
+.dd.full .dd-btn { height: 40px; font-size: 13px; font-weight: 500; padding: 0 10px 0 12px; border-radius: 11px; background: var(--solid); border-color: var(--line-2); }
 .dd.mono .dd-btn { font-family: var(--mono); font-size: 14px; font-weight: 500; }
-.pop { position: absolute; z-index: 70; min-width: 100%; margin: 0; padding: 6px; list-style: none; border-radius: var(--r);
+.pop { position: absolute; z-index: 80; min-width: 100%; max-width: min(360px, 90vw); margin: 0; padding: 6px; list-style: none; border-radius: var(--r);
   background: var(--solid); border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); max-height: 300px; overflow: auto; outline: none;
   scrollbar-width: thin; scrollbar-color: rgba(var(--haze), .14) transparent;
   transform-origin: top; animation: popIn .14s ease-out; }

@@ -130,8 +130,8 @@
           <div class="set-acts"><span class="ok-note" id="ac-privdef-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span data-i18n="ac.saved">Saved</span></span><button type="button" class="btn btn-head btn-sm" data-set-open data-i18n="ac.edit">Edit</button></div>
           <div class="set-body" hidden>
             <div class="fld">
-              <label for="ac-privdef-sel" data-i18n="ac.privdef.l">Open this view by default on Gmail &amp; Outlook (/private)</label>
-              <select id="ac-privdef-sel" class="field"></select>
+              <label data-i18n="ac.privdef.l">Open this view by default on Gmail &amp; Outlook (/private)</label>
+              <div id="ac-privdef-dd" class="dd full"></div>
               <small class="pw-hint" data-i18n="ac.privdef.h">Defaults to All mailboxes. Pick a specific group, tag, mailbox, or remember last opened.</small>
             </div>
             <div class="set-foot"><button type="button" class="btn btn-glass btn-sm" data-set-close data-i18n="ac.cancel">Cancel</button><button class="btn btn-primary btn-sm" type="submit" data-i18n="ac.save">Save</button></div>
@@ -190,8 +190,9 @@
         <div id="org-tags-pane" hidden></div>
         <p id="org-err" class="error" role="alert" hidden></p>
       </div>
-      <div class="drawer-foot">
-        <button type="button" class="btn btn-primary" data-close data-i18n="dlg.ok">Done</button>
+      <div class="drawer-foot" id="org-foot">
+        <button type="button" class="btn btn-glass" id="org-cancel" data-close data-i18n="dlg.ok">Done</button>
+        <button type="submit" class="btn btn-primary" id="org-submit" form="org-group-form"><svg class="ic"><use href="#i-plus"/></svg><span id="org-submit-t">Create group</span></button>
       </div>
     </div>
   </dialog>
@@ -356,8 +357,9 @@
         <div id="notify-body"></div>
         <p id="notify-err" class="error" role="alert" hidden></p>
       </div>
-      <div class="drawer-foot">
-        <button type="button" class="btn btn-primary" data-close>Done</button>
+      <div class="drawer-foot" id="notify-foot">
+        <button type="button" class="btn btn-glass" id="notify-cancel" data-close>Done</button>
+        <button type="submit" class="btn btn-primary" id="notify-submit" form="notify-form"><svg class="ic"><use href="#i-plus"/></svg><span id="notify-submit-t">Add push rule</span></button>
       </div>
     </div>
   </dialog>
@@ -376,8 +378,9 @@
         <div id="share-body"></div>
         <p id="share-err" class="error" role="alert" hidden></p>
       </div>
-      <div class="drawer-foot">
-        <button type="button" class="btn btn-primary" data-close>Done</button>
+      <div class="drawer-foot" id="share-foot">
+        <button type="button" class="btn btn-glass" data-close>Done</button>
+        <button type="submit" class="btn btn-primary" id="share-submit" form="share-form"><svg class="ic"><use href="#i-share"/></svg><span>Create share link</span></button>
       </div>
     </div>
   </dialog>

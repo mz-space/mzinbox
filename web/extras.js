@@ -1,5 +1,7 @@
 // extras.js — Push Notifications & Keyword Alerts (#notify-drawer) and
 // Temporary Read-Only Share Links (#share-drawer) on /account.
+// Uses unified MZ.dropdown custom popovers, clean 2-column grids, and
+// drawer-footer primary actions matching #paste-drawer and #ways-drawer.
 (() => {
   const { h, icon } = MZ;
   const $ = (id) => document.getElementById(id);
@@ -42,6 +44,12 @@
     return `${Math.ceil(d / 86400)}d left`;
   };
 
+  const makeDD = (options, value, label, onChange) => {
+    const host = h('div', { class: 'dd full' });
+    const ctl = MZ.dropdown(host, { options, value, label, onChange });
+    return { host, ctl };
+  };
+
   // ── Push Notifications & Keyword Watchlist Drawer ─────────────────────
   const renderNotify = () => {
     const host = $('notify-body');
@@ -49,31 +57,45 @@
     host.innerHTML = '';
 
     const ed = editingRule;
-    const form = h('form', { class: 'org-form ex-form' });
+    const subTxt = $('notify-submit-t');
+    const canBtn = $('notify-cancel');
+    if (subTxt) subTxt.textContent = ed ? 'Save rule' : 'Add push rule';
+    if (canBtn) {
+      canBtn.textContent = ed ? 'Cancel edit' : 'Done';
+      if (ed) {
+        canBtn.removeAttribute('data-close');
+        canBtn.onclick = () => { editingRule = null; renderNotify(); };
+      } else {
+        canBtn.setAttribute('data-close', '');
+        canBtn.onclick = () => $('notify-drawer')?.close('cancel');
+      }
+    }
+
+    const form = h('form', { class: 'org-form ex-form', id: 'notify-form' });
     const kindSeg = h('div', { class: 'seg ex-kind-seg', role: 'radiogroup' });
     let kind = ed ? ed.kind : 'telegram';
 
-    const nameIn = h('input', { class: 'field', placeholder: 'Rule name, e.g. Ads OTPs → Telegram', value: ed ? ed.name : '', maxlength: 80 });
-    const tgTok = h('input', { class: 'field mono secret-in', placeholder: ed ? 'Leave empty to keep existing token' : '123456:ABC-DEF…', autocomplete: 'off' });
-    const tgChat = h('input', { class: 'field mono', placeholder: '-1001234567890 or 987654321', autocomplete: 'off' });
+    const nameIn = h('input', { class: 'field', placeholder: 'e.g. Ads OTPs → Telegram', value: ed ? ed.name : '', maxlength: 80 });
+    const tgTok = h('input', { class: 'field mono secret-in', placeholder: ed ? 'Leave empty to keep token' : '123456:ABC-DEF…', autocomplete: 'off' });
+    const tgChat = h('input', { class: 'field mono', placeholder: '-1001234567890', autocomplete: 'off' });
     const urlIn = h('input', { class: 'field mono', type: 'url', placeholder: 'https://discord.com/api/webhooks/…', autocomplete: 'off' });
-    const secIn = h('input', { class: 'field mono secret-in', placeholder: 'Optional HMAC-SHA256 signing secret', autocomplete: 'off' });
+    const secIn = h('input', { class: 'field mono secret-in', placeholder: 'Optional HMAC-SHA256 secret', autocomplete: 'off' });
 
     const tgBox = h('div', { class: 'ex-2' },
       h('label', { class: 'fld' }, h('span', { text: 'Bot token' }), tgTok),
       h('label', { class: 'fld' }, h('span', { text: 'Chat ID' }), tgChat),
     );
     const urlFld = h('label', { class: 'fld' }, h('span', { text: 'Webhook URL' }), urlIn);
-    const secFld = h('label', { class: 'fld' }, h('span', { text: 'Signing secret (optional)' }), secIn);
+    const secFld = h('label', { class: 'fld' }, h('span', { text: 'Signing secret' }), secIn);
 
     const syncKind = () => {
       kindSeg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === kind));
       tgBox.hidden = kind !== 'telegram';
       urlFld.hidden = kind === 'telegram';
       secFld.hidden = kind !== 'webhook';
-      if (kind === 'discord') urlIn.placeholder = ed ? 'Leave empty to keep current URL' : 'https://discord.com/api/webhooks/…';
-      else if (kind === 'slack') urlIn.placeholder = ed ? 'Leave empty to keep current URL' : 'https://hooks.slack.com/services/…';
-      else if (kind === 'webhook') urlIn.placeholder = ed ? 'Leave empty to keep current URL' : 'https://your-api.example.com/hooks/mzinbox';
+      if (kind === 'discord') urlIn.placeholder = ed ? 'Leave empty to keep URL' : 'https://discord.com/api/webhooks/…';
+      else if (kind === 'slack') urlIn.placeholder = ed ? 'Leave empty to keep URL' : 'https://hooks.slack.com/services/…';
+      else if (kind === 'webhook') urlIn.placeholder = ed ? 'Leave empty to keep URL' : 'https://api.example.com/hooks/mzinbox';
     };
     for (const [k, lbl] of Object.entries(kindLabel)) {
       const b = h('button', { type: 'button', 'data-k': k, text: lbl });
@@ -81,37 +103,50 @@
       kindSeg.append(b);
     }
 
-    // Scope selector
-    const scType = h('select', { class: 'field' });
-    for (const [v, lbl] of [['all', 'All mail'], ['group', 'Specific group'], ['tag', 'Specific tag'], ['mailbox', 'Specific mailbox'], ['addresses', 'Temp addresses only']]) {
-      scType.append(h('option', { value: v, text: lbl }));
-    }
-    scType.value = ed ? (ed.scope_type || 'all') : 'all';
-    const scValSel = h('select', { class: 'field' });
-    const scValWrap = h('label', { class: 'fld' }, h('span', { text: 'Target scope' }), scValSel);
-    const fillScopeVal = () => {
-      const t = scType.value;
-      scValSel.innerHTML = '';
-      if (t === 'all' || t === 'addresses') { scValWrap.hidden = true; return; }
-      scValWrap.hidden = false;
-      if (t === 'group') {
-        for (const g of mbSnap.groups || []) scValSel.append(h('option', { value: g.name, text: `${g.name} (${g.count})` }));
-      } else if (t === 'tag') {
-        for (const tg of mbSnap.tags || []) scValSel.append(h('option', { value: tg.name, text: `#${tg.name} (${tg.count})` }));
-      } else if (t === 'mailbox') {
-        for (const m of mbSnap.mailboxes || []) scValSel.append(h('option', { value: String(m.id), text: m.label ? `${m.label} · ${m.email}` : m.email }));
+    // Scope custom popover dropdowns
+    const scValDD = makeDD([{ value: '', label: '—' }], '', 'Target scope');
+    const scValWrap = h('div', { class: 'fld' }, h('span', { text: 'Target' }), scValDD.host);
+    const scopeRow = h('div', { class: 'ex-2' });
+
+    const fillScopeVal = (t) => {
+      if (t === 'all' || t === 'addresses') {
+        scValWrap.hidden = true;
+        scopeRow.classList.add('single');
+        return;
       }
-      if (!scValSel.options.length) scValSel.append(h('option', { value: '', text: `No ${t}s yet` }));
-      if (ed && ed.scope_type === t && ed.scope_value) scValSel.value = ed.scope_value;
+      scValWrap.hidden = false;
+      scopeRow.classList.remove('single');
+      const opts = [];
+      if (t === 'group') {
+        for (const g of mbSnap.groups || []) opts.push({ value: g.name, label: g.name, hint: `${g.count}` });
+      } else if (t === 'tag') {
+        for (const tg of mbSnap.tags || []) opts.push({ value: tg.name, label: `#${tg.name}`, hint: `${tg.count}` });
+      } else if (t === 'mailbox') {
+        for (const m of mbSnap.mailboxes || []) opts.push({ value: String(m.id), label: m.label || m.email, hint: m.label ? m.email : '' });
+      }
+      if (!opts.length) opts.push({ value: '', label: `No ${t}s yet` });
+      const want = ed && ed.scope_type === t && ed.scope_value ? ed.scope_value : opts[0].value;
+      scValDD.ctl.setOptions(opts, want);
     };
-    scType.onchange = fillScopeVal;
-    fillScopeVal();
 
-    // Trigger + Watchlist keywords
-    const trigSel = h('select', { class: 'field' });
-    for (const [v, lbl] of Object.entries(triggerLabel)) trigSel.append(h('option', { value: v, text: lbl }));
-    trigSel.value = ed ? (ed.trigger || 'codes_or_keywords') : 'codes_or_keywords';
+    const scTypeDD = makeDD([
+      { value: 'all', label: 'All mail' },
+      { value: 'group', label: 'Specific group' },
+      { value: 'tag', label: 'Specific tag' },
+      { value: 'mailbox', label: 'Specific mailbox' },
+      { value: 'addresses', label: 'Temp addresses only' },
+    ], ed ? (ed.scope_type || 'all') : 'all', 'Scope', (v) => fillScopeVal(v));
+    scopeRow.append(h('div', { class: 'fld' }, h('span', { text: 'Scope' }), scTypeDD.host), scValWrap);
+    fillScopeVal(scTypeDD.ctl.value);
 
+    // Trigger custom popover dropdown
+    const trigDD = makeDD(
+      Object.entries(triggerLabel).map(([value, label]) => ({ value, label })),
+      ed ? (ed.trigger || 'codes_or_keywords') : 'codes_or_keywords',
+      'When to push',
+    );
+
+    const senderIn = h('input', { class: 'field mono', placeholder: 'meta.com, stripe.com', value: ed ? (ed.sender_filter || '') : '' });
     const kwIn = h('input', { class: 'field mono', placeholder: 'suspended, payment failed, unusual sign-in', value: ed ? (ed.keywords || []).join(', ') : '' });
     const kwChips = h('div', { class: 'ex-kw-chips' });
     for (const kw of PRESET_KW) {
@@ -122,32 +157,18 @@
       };
       kwChips.append(chip);
     }
-    const senderIn = h('input', { class: 'field mono', placeholder: 'Optional, e.g. meta.com, stripe.com', value: ed ? (ed.sender_filter || '') : '' });
-
-    const foot = h('div', { class: 'org-form-foot' });
-    const acts = h('div', { class: 'org-row-acts' });
-    if (ed) {
-      const cancelB = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Cancel' });
-      cancelB.onclick = () => { editingRule = null; renderNotify(); };
-      acts.append(cancelB);
-    }
-    acts.append(h('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: ed ? 'Save rule' : 'Add push rule' }));
-    foot.append(h('span', { class: 'small muted', text: ed ? `Editing "${ed.name}"` : 'Secrets are AES-256 encrypted' }), acts);
 
     form.append(
       kindSeg,
-      h('label', { class: 'fld' }, h('span', { text: 'Name' }), nameIn),
+      h('label', { class: 'fld' }, h('span', { text: ed ? `Rule name (editing)` : 'Rule name' }), nameIn),
       tgBox, urlFld, secFld,
+      scopeRow,
       h('div', { class: 'ex-2' },
-        h('label', { class: 'fld' }, h('span', { text: 'Scope' }), scType),
-        scValWrap,
-      ),
-      h('div', { class: 'ex-2' },
-        h('label', { class: 'fld' }, h('span', { text: 'When to push' }), trigSel),
+        h('div', { class: 'fld' }, h('span', { text: 'When to push' }), trigDD.host),
         h('label', { class: 'fld' }, h('span', { text: 'Sender filter (optional)' }), senderIn),
       ),
-      h('label', { class: 'fld' }, h('span', { text: 'Keyword watchlist (comma-separated)' }), kwIn, kwChips),
-      foot,
+      h('label', { class: 'fld' }, h('span', { text: 'Keyword watchlist (optional)' }), kwIn, kwChips),
+      h('p', { class: 'small muted ex-note', text: 'Tokens & webhook URLs are encrypted at rest with AES-256.' }),
     );
     syncKind();
 
@@ -156,9 +177,9 @@
       const payload = {
         name: nameIn.value.trim(),
         kind,
-        scope_type: scType.value,
-        scope_value: scValWrap.hidden ? '' : scValSel.value,
-        trigger: trigSel.value,
+        scope_type: scTypeDD.ctl.value,
+        scope_value: scValWrap.hidden ? '' : (scValDD.ctl.value || ''),
+        trigger: trigDD.ctl.value,
         keywords: kwIn.value.split(',').map((s) => s.trim()).filter(Boolean),
         sender_filter: senderIn.value.trim(),
       };
@@ -183,11 +204,11 @@
     };
     host.append(form);
 
-    // Existing rules list
-    const list = h('div', { class: 'org-list' });
     const rules = notifyRules || [];
+    host.append(h('div', { class: 'ex-sec-title', text: `Active rules (${rules.length})` }));
+    const list = h('div', { class: 'org-list' });
     if (!rules.length) {
-      list.append(h('div', { class: 'empty-note', text: 'No push rules yet. Add Telegram, Discord, Slack or a Webhook above.' }));
+      list.append(h('div', { class: 'empty-note', text: 'No push rules yet. Configure a channel above and click Add push rule.' }));
     }
     for (const r of rules) {
       const row = h('div', { class: 'org-row ex-row' });
@@ -196,13 +217,13 @@
       top.append(
         h('span', { class: 'ex-pill', text: kindLabel[r.kind] || r.kind }),
         h('b', { text: r.name }),
-        h('small', { class: 'muted', text: `${r.target_hint} · ${triggerLabel[r.trigger] || r.trigger}` }),
+        h('small', { class: 'muted', text: r.target_hint }),
       );
       const meta = h('div', { class: 'ex-row-meta small muted' });
       const scopeTxt = r.scope_type === 'all' ? 'All mail' : r.scope_type === 'addresses' ? 'Temp addresses' : `${r.scope_type}: ${r.scope_value}`;
       const kwTxt = (r.keywords || []).length ? ` · Watch: ${r.keywords.join(', ')}` : '';
       const errTxt = r.last_error ? ` · Error: ${r.last_error}` : ` · ${r.sent_count} sent`;
-      meta.textContent = `${scopeTxt}${kwTxt}${errTxt}`;
+      meta.textContent = `${scopeTxt} · ${triggerLabel[r.trigger] || r.trigger}${kwTxt}${errTxt}`;
       if (r.last_error) meta.classList.add('warn-txt');
       info.append(top, meta);
 
@@ -258,78 +279,81 @@
       host.append(box);
     }
 
-    const form = h('form', { class: 'org-form ex-form' });
-    const scType = h('select', { class: 'field' });
-    for (const [v, lbl] of [['mailbox', 'Connected mailbox'], ['group', 'Mailbox group'], ['tag', 'Mailbox tag'], ['address', 'Temp address']]) {
-      scType.append(h('option', { value: v, text: lbl }));
-    }
-    if (prefillShare?.scopeType) scType.value = prefillShare.scopeType;
-    const scValSel = h('select', { class: 'field' });
-    const fillVal = () => {
-      const t = scType.value;
-      scValSel.innerHTML = '';
+    const form = h('form', { class: 'org-form ex-form', id: 'share-form' });
+    const scValDD = makeDD([{ value: '', label: '—' }], '', 'Target');
+
+    const fillVal = (t) => {
+      const opts = [];
       if (t === 'mailbox') {
-        for (const m of mbSnap.mailboxes || []) scValSel.append(h('option', { value: String(m.id), text: m.label ? `${m.label} · ${m.email}` : m.email }));
+        for (const m of mbSnap.mailboxes || []) opts.push({ value: String(m.id), label: m.label || m.email, hint: m.label ? m.email : '' });
       } else if (t === 'group') {
-        for (const g of mbSnap.groups || []) scValSel.append(h('option', { value: g.name, text: `${g.name} (${g.count})` }));
+        for (const g of mbSnap.groups || []) opts.push({ value: g.name, label: g.name, hint: `${g.count}` });
       } else if (t === 'tag') {
-        for (const tg of mbSnap.tags || []) scValSel.append(h('option', { value: tg.name, text: `#${tg.name} (${tg.count})` }));
+        for (const tg of mbSnap.tags || []) opts.push({ value: tg.name, label: `#${tg.name}`, hint: `${tg.count}` });
       } else if (t === 'address') {
-        for (const a of addrSnap || []) scValSel.append(h('option', { value: a.address, text: a.address }));
+        for (const a of addrSnap || []) opts.push({ value: a.address, label: a.address });
       }
-      if (!scValSel.options.length) scValSel.append(h('option', { value: '', text: `No ${t}s available` }));
-      if (prefillShare?.scopeType === t && prefillShare.scopeValue) scValSel.value = prefillShare.scopeValue;
+      if (!opts.length) opts.push({ value: '', label: `No ${t}s available` });
+      const want = prefillShare?.scopeType === t && prefillShare.scopeValue ? prefillShare.scopeValue : opts[0].value;
+      scValDD.ctl.setOptions(opts, want);
     };
-    scType.onchange = fillVal;
-    fillVal();
 
-    const modeSel = h('select', { class: 'field' });
-    modeSel.append(
-      h('option', { value: 'otp_only', text: 'OTP & links only (hide mail bodies)' }),
-      h('option', { value: 'full', text: 'Full read-only inbox' }),
-    );
-    const ttlSel = h('select', { class: 'field' });
-    for (const [m, lbl] of [[15, '15 minutes'], [60, '1 hour'], [1440, '24 hours'], [10080, '7 days'], [43200, '30 days']]) {
-      ttlSel.append(h('option', { value: String(m), text: lbl }));
-    }
-    ttlSel.value = '60';
-    const viewsSel = h('select', { class: 'field' });
-    for (const [v, lbl] of [[0, 'Unlimited views'], [1, '1 view (one-time)'], [5, '5 views'], [20, '20 views']]) {
-      viewsSel.append(h('option', { value: String(v), text: lbl }));
-    }
-    const labelIn = h('input', { class: 'field', placeholder: 'Optional label, e.g. VA Facebook login', value: prefillShare?.label || '', maxlength: 80 });
+    const scTypeDD = makeDD([
+      { value: 'mailbox', label: 'Connected mailbox' },
+      { value: 'group', label: 'Mailbox group' },
+      { value: 'tag', label: 'Mailbox tag' },
+      { value: 'address', label: 'Temp address' },
+    ], prefillShare?.scopeType || 'mailbox', 'Share what', (v) => fillVal(v));
+    fillVal(scTypeDD.ctl.value);
 
-    const foot = h('div', { class: 'org-form-foot' });
-    foot.append(
-      h('span', { class: 'small muted', text: 'Read-only · revocable anytime · no password exposed' }),
-      h('button', { type: 'submit', class: 'btn btn-primary btn-sm', html: `${icon('i-share', 'sm')}<span>Create share link</span>` }),
-    );
+    const modeDD = makeDD([
+      { value: 'otp_only', label: 'OTP & links only', hint: 'Hide mail bodies' },
+      { value: 'full', label: 'Full read-only inbox', hint: 'Read full messages' },
+    ], 'otp_only', 'Access mode');
+
+    const ttlDD = makeDD([
+      { value: '15', label: '15 minutes' },
+      { value: '60', label: '1 hour' },
+      { value: '1440', label: '24 hours' },
+      { value: '10080', label: '7 days' },
+      { value: '43200', label: '30 days' },
+    ], '60', 'Expires in');
+
+    const viewsDD = makeDD([
+      { value: '0', label: 'Unlimited views' },
+      { value: '1', label: '1 view', hint: 'One-time' },
+      { value: '5', label: '5 views' },
+      { value: '20', label: '20 views' },
+    ], '0', 'View limit');
+
+    const labelIn = h('input', { class: 'field', placeholder: 'Optional, e.g. VA Facebook login', value: prefillShare?.label || '', maxlength: 80 });
+
     form.append(
       h('div', { class: 'ex-2' },
-        h('label', { class: 'fld' }, h('span', { text: 'Share what' }), scType),
-        h('label', { class: 'fld' }, h('span', { text: 'Target' }), scValSel),
+        h('div', { class: 'fld' }, h('span', { text: 'Share what' }), scTypeDD.host),
+        h('div', { class: 'fld' }, h('span', { text: 'Target' }), scValDD.host),
       ),
-      h('div', { class: 'ex-3' },
-        h('label', { class: 'fld' }, h('span', { text: 'Access mode' }), modeSel),
-        h('label', { class: 'fld' }, h('span', { text: 'Expires in' }), ttlSel),
-        h('label', { class: 'fld' }, h('span', { text: 'View limit' }), viewsSel),
+      h('div', { class: 'fld' }, h('span', { text: 'Access mode' }), modeDD.host),
+      h('div', { class: 'ex-2' },
+        h('div', { class: 'fld' }, h('span', { text: 'Expires in' }), ttlDD.host),
+        h('div', { class: 'fld' }, h('span', { text: 'View limit' }), viewsDD.host),
       ),
       h('label', { class: 'fld' }, h('span', { text: 'Label (optional)' }), labelIn),
-      foot,
+      h('p', { class: 'small muted ex-note', text: 'Read-only · revocable anytime · account passwords are never exposed.' }),
     );
     form.onsubmit = async (e) => {
       e.preventDefault(); msg($('share-err'), '');
-      if (!scValSel.value) { msg($('share-err'), 'Select a target to share.'); return; }
+      if (!scValDD.ctl.value) { msg($('share-err'), 'Select a target to share.'); return; }
       try {
         const res = await api('/shares', {
           method: 'POST',
           body: JSON.stringify({
             label: labelIn.value.trim(),
-            scope_type: scType.value,
-            scope_value: scValSel.value,
-            mode: modeSel.value,
-            ttl_minutes: Number(ttlSel.value),
-            max_views: Number(viewsSel.value),
+            scope_type: scTypeDD.ctl.value,
+            scope_value: scValDD.ctl.value,
+            mode: modeDD.ctl.value,
+            ttl_minutes: Number(ttlDD.ctl.value),
+            max_views: Number(viewsDD.ctl.value),
           }),
         });
         shareLinks = res.shares || [];
@@ -342,10 +366,11 @@
     };
     host.append(form);
 
-    const list = h('div', { class: 'org-list' });
     const shares = shareLinks || [];
+    host.append(h('div', { class: 'ex-sec-title', text: `Share links (${shares.length})` }));
+    const list = h('div', { class: 'org-list' });
     if (!shares.length) {
-      list.append(h('div', { class: 'empty-note', text: 'No active share links yet. Create one above to share OTP codes safely.' }));
+      list.append(h('div', { class: 'empty-note', text: 'No active share links yet. Choose a target above and click Create share link.' }));
     }
     for (const sh of shares) {
       const row = h('div', { class: 'org-row ex-row' });

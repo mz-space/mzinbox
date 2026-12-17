@@ -371,12 +371,37 @@
       $('org-groups-pane').hidden = orgTab !== 'groups';
       $('org-tags-pane').hidden = orgTab !== 'tags';
 
+      // Sync footer buttons cleanly with active tab & edit state
+      const subBtn = $('org-submit');
+      const subTxt = $('org-submit-t');
+      const canBtn = $('org-cancel');
+      if (subBtn && subTxt) {
+        if (orgTab === 'groups') {
+          subBtn.setAttribute('form', 'org-group-form');
+          subTxt.textContent = orgEditGroup ? 'Save group' : 'Create group';
+        } else {
+          subBtn.setAttribute('form', 'org-tag-form');
+          subTxt.textContent = orgEditTag ? 'Save tag' : 'Create tag';
+        }
+      }
+      if (canBtn) {
+        const editing = orgTab === 'groups' ? !!orgEditGroup : !!orgEditTag;
+        canBtn.textContent = editing ? 'Cancel edit' : (t('dlg.ok') || 'Done');
+        if (editing) {
+          canBtn.removeAttribute('data-close');
+          canBtn.onclick = () => { orgEditGroup = null; orgEditTag = null; renderOrgDrawer(); };
+        } else {
+          canBtn.setAttribute('data-close', '');
+          canBtn.onclick = () => $('org-drawer')?.close('cancel');
+        }
+      }
+
       // Groups pane
       const gp = $('org-groups-pane'); gp.innerHTML = '';
       const groups = lastMb?.groups || [];
       let gColor = orgEditGroup ? (orgEditGroup.color || '#10b981') : nextColor(groups.length);
       let gIcon = orgEditGroup ? (orgEditGroup.icon || 'folder') : 'folder';
-      const gForm = h('form', { class: 'org-form' });
+      const gForm = h('form', { class: 'org-form', id: 'org-group-form' });
       const gNameIn = h('input', { class: 'field', value: orgEditGroup ? orgEditGroup.name : '', placeholder: 'e.g. Ads, Clients, Work', maxlength: 48, required: true });
       const gFld = h('label', { class: 'fld' }); gFld.append(h('span', { text: orgEditGroup ? `Edit group "${orgEditGroup.name}"` : 'New group' }), gNameIn);
       const icGrid = h('div', { class: 'org-icons' });
@@ -402,16 +427,8 @@
         colRow.append(b);
       }
       gNameIn.oninput = paintGPrev;
-      const gFoot = h('div', { class: 'org-form-foot' });
-      const gActs = h('div', { class: 'org-row-acts' });
-      if (orgEditGroup) {
-        const can = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Cancel' });
-        can.onclick = () => { orgEditGroup = null; renderOrgDrawer(); };
-        gActs.append(can);
-      }
-      gActs.append(h('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: orgEditGroup ? 'Save group' : 'Create group' }));
-      gFoot.append(h('div', { class: 'org-prev' }, gPrev), gActs);
-      gForm.append(gFld, icGrid, colRow, gFoot);
+      const gPrevRow = h('div', { class: 'org-prev-row' }, h('span', { class: 'small muted', text: 'Preview' }), gPrev);
+      gForm.append(gFld, icGrid, colRow, gPrevRow);
       paintGPrev();
       gForm.onsubmit = async (e) => {
         e.preventDefault(); msg($('org-err'), '');
@@ -425,7 +442,7 @@
           renderOrgDrawer();
         } catch (err) { msg($('org-err'), err.message); }
       };
-      gp.append(gForm);
+      gp.append(gForm, h('div', { class: 'ex-sec-title', text: `Existing groups (${groups.length})` }));
       const gList = h('div', { class: 'org-list' });
       if (!groups.length) gList.append(h('div', { class: 'empty-note', text: 'No groups yet. Create your first group above.' }));
       for (const g of groups) {
@@ -456,7 +473,7 @@
       const tp = $('org-tags-pane'); tp.innerHTML = '';
       const tags = lastMb?.tags || [];
       let tColor = orgEditTag ? (orgEditTag.color || '#6366f1') : nextColor(tags.length + 2);
-      const tForm = h('form', { class: 'org-form' });
+      const tForm = h('form', { class: 'org-form', id: 'org-tag-form' });
       const tNameIn = h('input', { class: 'field mono', value: orgEditTag ? orgEditTag.name : '', placeholder: 'e.g. vip, 2fa, us', maxlength: 32, required: true });
       const tFld = h('label', { class: 'fld' }); tFld.append(h('span', { text: orgEditTag ? `Edit tag #${orgEditTag.name}` : 'New tag' }), tNameIn);
       const tColRow = h('div', { class: 'org-colors' });
@@ -475,16 +492,8 @@
         tColRow.append(b);
       }
       tNameIn.oninput = paintTPrev;
-      const tFoot = h('div', { class: 'org-form-foot' });
-      const tActs = h('div', { class: 'org-row-acts' });
-      if (orgEditTag) {
-        const can = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Cancel' });
-        can.onclick = () => { orgEditTag = null; renderOrgDrawer(); };
-        tActs.append(can);
-      }
-      tActs.append(h('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: orgEditTag ? 'Save tag' : 'Create tag' }));
-      tFoot.append(h('div', { class: 'org-prev' }, tPrev), tActs);
-      tForm.append(tFld, tColRow, tFoot);
+      const tPrevRow = h('div', { class: 'org-prev-row' }, h('span', { class: 'small muted', text: 'Preview' }), tPrev);
+      tForm.append(tFld, tColRow, tPrevRow);
       paintTPrev();
       tForm.onsubmit = async (e) => {
         e.preventDefault(); msg($('org-err'), '');
@@ -498,7 +507,7 @@
           renderOrgDrawer();
         } catch (err) { msg($('org-err'), err.message); }
       };
-      tp.append(tForm);
+      tp.append(tForm, h('div', { class: 'ex-sec-title', text: `Existing tags (${tags.length})` }));
       const tList = h('div', { class: 'org-list' });
       if (!tags.length) tList.append(h('div', { class: 'empty-note', text: 'No tags yet. Create your first tag above.' }));
       for (const tg of tags) {
@@ -943,31 +952,33 @@
       const qIn = h('input', { id: 'mb-q', type: 'search', class: 'field', placeholder: 'Search email, label, group, tag…', value: mbFilter.q });
       qIn.oninput = () => { mbFilter.q = qIn.value; renderMailboxes(lastMb); };
       sw.append(qIn);
-      // Group filter
-      const gSel = h('select', { class: 'field mb-sel', 'aria-label': 'Group' });
-      gSel.append(h('option', { value: '', text: 'All groups' }));
-      for (const g of groups) gSel.append(h('option', { value: g.name, text: `${g.name} (${g.count})` }));
+      // Custom MZ.dropdown filter popovers (consistent across dark & light theme)
+      const mkFilterDD = (options, val, label, onChange) => {
+        const host = h('div', { class: 'dd sm mb-dd' });
+        MZ.dropdown(host, { options, value: val, label, onChange });
+        return host;
+      };
+      const gOpts = [{ value: '', label: 'All groups' }];
+      for (const g of groups) gOpts.push({ value: g.name, label: g.name, hint: String(g.count) });
       const ung = r.mailboxes.filter((m) => !m.group).length;
-      if (groups.length && ung) gSel.append(h('option', { value: '__ungrouped__', text: `Ungrouped (${ung})` }));
-      gSel.value = mbFilter.group;
-      gSel.onchange = () => { mbFilter.group = gSel.value; renderMailboxes(lastMb); };
-      // Tag filter
-      const tSel = h('select', { class: 'field mb-sel', 'aria-label': 'Tag' });
-      tSel.append(h('option', { value: '', text: 'All tags' }));
-      for (const tg of tags) tSel.append(h('option', { value: tg.name, text: `#${tg.name} (${tg.count})` }));
-      tSel.value = mbFilter.tag;
-      tSel.onchange = () => { mbFilter.tag = tSel.value; renderMailboxes(lastMb); };
-      // Provider filter
-      const kSel = h('select', { class: 'field mb-sel', 'aria-label': 'Provider' });
-      kSel.append(h('option', { value: '', text: 'All providers' }), h('option', { value: 'gmail', text: 'Gmail' }), h('option', { value: 'outlook', text: 'Outlook' }), h('option', { value: 'mzpanel', text: 'MZPanel' }), h('option', { value: 'imap', text: 'IMAP' }));
-      kSel.value = mbFilter.kind;
-      kSel.onchange = () => { mbFilter.kind = kSel.value; renderMailboxes(lastMb); };
-      // Status filter
-      const sSel = h('select', { class: 'field mb-sel', 'aria-label': 'Status' });
-      sSel.append(h('option', { value: '', text: 'All status' }), h('option', { value: 'ok', text: 'Synced' }), h('option', { value: 'error', text: 'Errors' }), h('option', { value: 'paused', text: 'Paused' }));
-      sSel.value = mbFilter.status;
-      sSel.onchange = () => { mbFilter.status = sSel.value; renderMailboxes(lastMb); };
-      tb.append(selAll, sw, gSel, tSel, kSel, sSel);
+      if (groups.length && ung) gOpts.push({ value: '__ungrouped__', label: 'Ungrouped', hint: String(ung) });
+      const gDD = mkFilterDD(gOpts, mbFilter.group, 'Group', (v) => { mbFilter.group = v; renderMailboxes(lastMb); });
+
+      const tOpts = [{ value: '', label: 'All tags' }];
+      for (const tg of tags) tOpts.push({ value: tg.name, label: `#${tg.name}`, hint: String(tg.count) });
+      const tDD = mkFilterDD(tOpts, mbFilter.tag, 'Tag', (v) => { mbFilter.tag = v; renderMailboxes(lastMb); });
+
+      const kDD = mkFilterDD([
+        { value: '', label: 'All providers' }, { value: 'gmail', label: 'Gmail' },
+        { value: 'outlook', label: 'Outlook' }, { value: 'mzpanel', label: 'MZPanel' }, { value: 'imap', label: 'IMAP' },
+      ], mbFilter.kind, 'Provider', (v) => { mbFilter.kind = v; renderMailboxes(lastMb); });
+
+      const sDD = mkFilterDD([
+        { value: '', label: 'All status' }, { value: 'ok', label: 'Synced' },
+        { value: 'error', label: 'Errors' }, { value: 'paused', label: 'Paused' },
+      ], mbFilter.status, 'Status', (v) => { mbFilter.status = v; renderMailboxes(lastMb); });
+
+      tb.append(selAll, sw, gDD, tDD, kDD, sDD);
       // If a real group is selected, offer a quick Rename/Dissolve group button + Open in reader
       if (mbFilter.group && mbFilter.group !== '__ungrouped__') {
         const openGrp = h('a', { class: 'btn btn-head btn-sm', href: `/private#group:${encodeURIComponent(mbFilter.group)}`, target: '_blank', rel: 'noopener', html: `${icon('i-inbox')}<span>Read group</span>` });

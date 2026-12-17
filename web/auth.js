@@ -212,30 +212,21 @@
       }
       return t('ac.privdef.all');
     };
+    let privDefDD = null;
     const fillPrivDef = () => {
-      const sel = $('ac-privdef-sel');
-      if (!sel) return;
+      const host = $('ac-privdef-dd');
+      if (!host) return;
       const cur = u.private_default || 'all';
-      sel.innerHTML = '';
-      sel.append(h('option', { value: 'all', text: t('ac.privdef.all') }));
-      sel.append(h('option', { value: 'last', text: t('ac.privdef.last') }));
-      if ((mbSnap.groups || []).length) {
-        const og = h('optgroup', { label: 'Groups' });
-        for (const g of mbSnap.groups) og.append(h('option', { value: `group:${g.name}`, text: `${g.name} (${g.count})` }));
-        sel.append(og);
-      }
-      if ((mbSnap.tags || []).length) {
-        const og = h('optgroup', { label: 'Tags' });
-        for (const tg of mbSnap.tags) og.append(h('option', { value: `tag:${tg.name}`, text: `#${tg.name} (${tg.count})` }));
-        sel.append(og);
-      }
-      if ((mbSnap.mailboxes || []).length) {
-        const og = h('optgroup', { label: 'Mailboxes' });
-        for (const m of mbSnap.mailboxes) og.append(h('option', { value: `mailbox:${m.id}`, text: m.label ? `${m.email} (${m.label})` : m.email }));
-        sel.append(og);
-      }
-      if (![...sel.options].some((o) => o.value === cur)) sel.append(h('option', { value: cur, text: privDefLabel(cur) }));
-      sel.value = cur;
+      const opts = [
+        { value: 'all', label: t('ac.privdef.all') },
+        { value: 'last', label: t('ac.privdef.last') },
+      ];
+      for (const g of mbSnap.groups || []) opts.push({ value: `group:${g.name}`, label: g.name, hint: `Group · ${g.count}` });
+      for (const tg of mbSnap.tags || []) opts.push({ value: `tag:${tg.name}`, label: `#${tg.name}`, hint: `Tag · ${tg.count}` });
+      for (const m of mbSnap.mailboxes || []) opts.push({ value: `mailbox:${m.id}`, label: m.label ? `${m.label} (${m.email})` : m.email, hint: 'Mailbox' });
+      if (!opts.some((o) => o.value === cur)) opts.push({ value: cur, label: privDefLabel(cur) });
+      if (!privDefDD) privDefDD = MZ.dropdown(host, { options: opts, value: cur, label: () => t('ac.privdef') });
+      else privDefDD.setOptions(opts, cur);
       const vEl = $('ac-privdef-v');
       if (vEl) vEl.textContent = privDefLabel(cur);
     };
@@ -276,7 +267,7 @@
     if ($('ac-privdef')) {
       $('ac-privdef').onsubmit = async (e) => {
         e.preventDefault(); err('');
-        try { u = (await api('/api/me', { method: 'PATCH', body: JSON.stringify({ private_default: $('ac-privdef-sel').value }) })).user; paint(); openRow($('ac-privdef'), false); ok('ac-privdef-ok'); }
+        try { u = (await api('/api/me', { method: 'PATCH', body: JSON.stringify({ private_default: privDefDD?.value || 'all' }) })).user; paint(); openRow($('ac-privdef'), false); ok('ac-privdef-ok'); }
         catch (x) { err(x.message); }
       };
     }
