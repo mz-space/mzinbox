@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -69,9 +71,34 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 			writeErr(w, 500, "Couldn't read the mailboxes")
 			return
 		}
+		type facetCount struct {
+			Name  string `json:"name"`
+			Count int    `json:"count"`
+		}
+		gCounts := map[string]int{}
+		tCounts := map[string]int{}
+		for _, m := range vs {
+			if m.Group != "" {
+				gCounts[m.Group]++
+			}
+			for _, tg := range m.Tags {
+				tCounts[tg]++
+			}
+		}
+		groups := make([]facetCount, 0, len(gCounts))
+		for k, n := range gCounts {
+			groups = append(groups, facetCount{Name: k, Count: n})
+		}
+		sort.Slice(groups, func(i, j int) bool { return strings.ToLower(groups[i].Name) < strings.ToLower(groups[j].Name) })
+		tags := make([]facetCount, 0, len(tCounts))
+		for k, n := range tCounts {
+			tags = append(tags, facetCount{Name: k, Count: n})
+		}
+		sort.Slice(tags, func(i, j int) bool { return tags[i].Name < tags[j].Name })
+
 		left, _ := s.mailboxRoom(r.Context(), u)
 		out := map[string]any{
-			"mailboxes": vs, "room": left,
+			"mailboxes": vs, "groups": groups, "tags": tags, "room": left,
 			"outlook": map[string]any{"configured": s.a.Cfg.MSClientID != "", "redirect_uri": s.msRedirect(r)},
 		}
 		for k, v := range extra {
@@ -87,14 +114,16 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("POST /api/me/mailboxes", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
 		var in struct {
-			Kind, Email, Password, Host, Username, Label string
-			Port                                         int
+			Kind, Email, Password, Host, Username, Label, Group string
+			Tags                                                []string
+			Port                                                int
 		}
 		if !readJSON(w, r, &in) {
 			return
 		}
 		m := store.Mailbox{
 			Kind: in.Kind, Email: strings.ToLower(strings.TrimSpace(in.Email)), Label: strings.TrimSpace(in.Label),
+			Group: store.NormalizeGroup(in.Group), Tags: store.NormalizeTags(in.Tags),
 			Host: strings.TrimSpace(in.Host), Port: in.Port, Username: strings.TrimSpace(in.Username), OwnerID: u.ID,
 		}
 		if _, err := mailParse(m.Email); err != nil {
@@ -146,10 +175,16 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 	}))
 
 	mux.HandleFunc("POST /api/me/mailboxes/import", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
-		var in struct{ Text string }
+		var in struct {
+			Text  string   `json:"text"`
+			Group string   `json:"group"`
+			Tags  []string `json:"tags"`
+		}
 		if !readJSON(w, r, &in) {
 			return
 		}
+		impGroup := store.NormalizeGroup(in.Group)
+		impTags := store.NormalizeTags(in.Tags)
 		type lineResult struct {
 			Line  int    `json:"line"`
 			Email string `json:"email"`
@@ -178,6 +213,8 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 			}
 			m := pl.Mailbox
 			m.OwnerID = u.ID
+			m.Group = impGroup
+			m.Tags = impTags
 			if _, ok := s.mailboxRoom(r.Context(), u); !ok && !s.a.Store.HasMailbox(r.Context(), u.ID, m.Email) {
 				res.Error = "mailbox limit reached for your account"
 				results = append(results, res)
@@ -210,10 +247,14 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 			Text   string   `json:"text"`
 			Lines  []string `json:"lines"`
 			DryRun bool     `json:"dry_run"`
+			Group  string   `json:"group"`
+			Tags   []string `json:"tags"`
 		}
 		if !readJSON(w, r, &in) {
 			return
 		}
+		bulkGroup := store.NormalizeGroup(in.Group)
+		bulkTags := store.NormalizeTags(in.Tags)
 		text := in.Text
 		if text == "" && len(in.Lines) > 0 {
 			text = strings.Join(in.Lines, "\n")
@@ -327,6 +368,8 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 			}
 			m := pl.Mailbox
 			m.OwnerID = u.ID
+			m.Group = bulkGroup
+			m.Tags = bulkTags
 			ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 			err := s.a.Sync.Test(ctx, &m)
 			cancel()
@@ -337,6 +380,8 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 				results = append(results, res)
 				continue
 			}
+			m.Group = bulkGroup
+			m.Tags = bulkTags
 			id, err := s.a.Store.SaveMailbox(r.Context(), m)
 			if err != nil {
 				res.Status = "error"
@@ -467,8 +512,10 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("POST /api/me/mailboxes/mzpanel", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
 		var in struct {
-			Token     string `json:"token"`
-			BaseURL   string `json:"base_url"`
+			Token     string   `json:"token"`
+			BaseURL   string   `json:"base_url"`
+			Group     string   `json:"group"`
+			Tags      []string `json:"tags"`
 			Mailboxes []struct {
 				ServerID   string `json:"server_id"`
 				ServerName string `json:"server_name"`
@@ -549,6 +596,8 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 				Auth:           "token",
 				Email:          item.email,
 				Label:          item.name,
+				Group:          store.NormalizeGroup(in.Group),
+				Tags:           store.NormalizeTags(in.Tags),
 				Host:           client.BaseURL(),
 				Port:           0,
 				Username:       item.email,
@@ -591,8 +640,10 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("PATCH /api/me/mailboxes/{id}", owned(func(w http.ResponseWriter, r *http.Request, u *store.User, m store.Mailbox) {
 		var in struct {
-			Label  *string
-			Active *bool
+			Label  *string   `json:"label"`
+			Group  *string   `json:"group"`
+			Tags   *[]string `json:"tags"`
+			Active *bool     `json:"active"`
 		}
 		if !readJSON(w, r, &in) {
 			return
@@ -600,11 +651,144 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 		if in.Label != nil {
 			s.a.Store.UpdateMailboxLabel(r.Context(), m.ID, *in.Label)
 		}
+		if in.Group != nil {
+			s.a.Store.UpdateMailboxGroup(r.Context(), m.ID, *in.Group)
+		}
+		if in.Tags != nil {
+			s.a.Store.UpdateMailboxTags(r.Context(), m.ID, *in.Tags)
+		}
 		if in.Active != nil {
 			s.a.Store.UpdateMailboxActive(r.Context(), m.ID, *in.Active)
 			s.a.Sync.Restart(m.ID)
 		}
 		listFor(w, r, u, nil)
+	}))
+	mux.HandleFunc("POST /api/me/mailboxes/bulk-action", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		var in struct {
+			IDs    []int64  `json:"ids"`
+			Action string   `json:"action"` // group | add_tags | remove_tags | set_tags | pause | resume | sync | delete
+			Group  string   `json:"group"`
+			Tags   []string `json:"tags"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		if len(in.IDs) == 0 {
+			writeErr(w, 400, "Select at least one mailbox")
+			return
+		}
+		normTags := store.NormalizeTags(in.Tags)
+		affected := 0
+		seen := map[int64]bool{}
+		for _, id := range in.IDs {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			m, err := s.a.Store.MailboxOf(r.Context(), u.ID, id)
+			if err != nil {
+				continue
+			}
+			switch in.Action {
+			case "group":
+				s.a.Store.UpdateMailboxGroup(r.Context(), m.ID, in.Group)
+				affected++
+			case "set_tags":
+				s.a.Store.UpdateMailboxTags(r.Context(), m.ID, normTags)
+				affected++
+			case "add_tags":
+				merged := append(append([]string{}, m.Tags...), normTags...)
+				s.a.Store.UpdateMailboxTags(r.Context(), m.ID, merged)
+				affected++
+			case "remove_tags":
+				kept := make([]string, 0, len(m.Tags))
+				for _, t := range m.Tags {
+					if !slices.Contains(normTags, t) {
+						kept = append(kept, t)
+					}
+				}
+				s.a.Store.UpdateMailboxTags(r.Context(), m.ID, kept)
+				affected++
+			case "pause":
+				s.a.Store.UpdateMailboxActive(r.Context(), m.ID, false)
+				s.a.Sync.Restart(m.ID)
+				affected++
+			case "resume":
+				s.a.Store.UpdateMailboxActive(r.Context(), m.ID, true)
+				s.a.Sync.Restart(m.ID)
+				affected++
+			case "sync":
+				s.a.Sync.Wake(m.ID)
+				affected++
+			case "delete":
+				if err := s.a.Store.DeleteMailbox(r.Context(), m.ID); err == nil {
+					s.a.Sync.Restart(m.ID)
+					affected++
+				}
+			default:
+				writeErr(w, 400, "Unknown bulk action")
+				return
+			}
+		}
+		listFor(w, r, u, map[string]any{"affected": affected})
+	}))
+	mux.HandleFunc("PATCH /api/me/mailboxes/groups", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		var in struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		from := store.NormalizeGroup(in.From)
+		to := store.NormalizeGroup(in.To)
+		if from == "" {
+			writeErr(w, 400, "Group name is required")
+			return
+		}
+		s.a.Store.RenameMailboxGroup(r.Context(), u.ID, from, to)
+		if u.PrivateDefault == "group:"+from {
+			if to != "" {
+				s.a.Store.UpdateUserPrivateDefault(r.Context(), u.ID, "group:"+to)
+			} else {
+				s.a.Store.UpdateUserPrivateDefault(r.Context(), u.ID, "all")
+			}
+		}
+		listFor(w, r, u, nil)
+	}))
+	mux.HandleFunc("GET /api/me/inbox", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		q := r.URL.Query()
+		mbID, _ := strconv.ParseInt(q.Get("mailbox_id"), 10, 64)
+		if mbID > 0 {
+			if _, err := s.a.Store.MailboxOf(r.Context(), u.ID, mbID); err != nil {
+				writeErr(w, 404, "No such mailbox")
+				return
+			}
+		}
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		f := store.UnifiedInboxFilter{
+			MailboxID: mbID,
+			Group:     q.Get("group"),
+			Tag:       q.Get("tag"),
+			Kind:      q.Get("kind"),
+			Query:     q.Get("q"),
+			HasCode:   q.Get("has_code") == "1" || q.Get("has_code") == "true",
+			Limit:     limit,
+		}
+		list, err := s.a.Store.UnifiedInbox(r.Context(), u.ID, f)
+		if err != nil {
+			writeErr(w, 500, "Couldn't read your mailboxes")
+			return
+		}
+		rt := s.a.S().Retention()
+		for i := range list {
+			list[i].ExpiresAt = rt.ExpiresAt(&list[i].Summary, i+1)
+		}
+		writeJSON(w, 200, map[string]any{
+			"messages":        list,
+			"ttl_seconds":     s.a.S().TTLMinutes * 60,
+			"total_mailboxes": s.a.Store.MailboxCount(r.Context(), u.ID),
+		})
 	}))
 	mux.HandleFunc("DELETE /api/me/mailboxes/{id}", owned(func(w http.ResponseWriter, r *http.Request, u *store.User, m store.Mailbox) {
 		if err := s.a.Store.DeleteMailbox(r.Context(), m.ID); err != nil {

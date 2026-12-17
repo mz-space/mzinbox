@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -78,9 +80,12 @@ CREATE TABLE IF NOT EXISTS mailbox_folders (
 		`ALTER TABLE mailboxes ADD COLUMN mzpanel_token_id INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE mailboxes ADD COLUMN server_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE mailboxes ADD COLUMN server_name TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE mailboxes ADD COLUMN group_name TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE mailboxes ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'`,
 	} {
 		_, _ = db.Exec(c)
 	}
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_mailboxes_owner_group ON mailboxes(owner_id, group_name)`)
 	if _, err := db.Exec(`
 CREATE TABLE IF NOT EXISTS mzpanel_tokens (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -99,26 +104,77 @@ CREATE TABLE IF NOT EXISTS mzpanel_tokens (
 // Mailbox represents a connected IMAP/Gmail/Outlook/MZPanel account.
 // Secret and ClientSecret are never serialized to JSON.
 type Mailbox struct {
-	ID             int64  `json:"id"`
-	Kind           string `json:"kind"` // gmail | outlook | imap | mzpanel
-	Email          string `json:"email"`
-	Label          string `json:"label"`
-	Host           string `json:"host"`
-	Port           int    `json:"port"`
-	Username       string `json:"username"`
-	Active         bool   `json:"active"`
-	Status         string `json:"status"` // pending | ok | error | needs_attention | paused
-	LastError      string `json:"last_error"`
-	LastSync       int64  `json:"last_sync"`
-	CreatedAt      int64  `json:"created_at"`
-	OwnerID        int64  `json:"owner_id"`
-	Auth           string `json:"auth"`      // password | oauth | token
-	ClientID       string `json:"client_id"` // OAuth app client ID
-	Secret         string `json:"-"`         // app password or OAuth refresh token
-	ClientSecret   string `json:"-"`
-	MZPanelTokenID int64  `json:"-"`                     // shared MZPanel token ID
-	ServerID       string `json:"server_id,omitempty"`   // MZPanel server ID
-	ServerName     string `json:"server_name,omitempty"` // MZPanel server display name
+	ID             int64    `json:"id"`
+	Kind           string   `json:"kind"` // gmail | outlook | imap | mzpanel
+	Email          string   `json:"email"`
+	Label          string   `json:"label"`
+	Group          string   `json:"group"`
+	Tags           []string `json:"tags"`
+	Host           string   `json:"host"`
+	Port           int      `json:"port"`
+	Username       string   `json:"username"`
+	Active         bool     `json:"active"`
+	Status         string   `json:"status"` // pending | ok | error | needs_attention | paused
+	LastError      string   `json:"last_error"`
+	LastSync       int64    `json:"last_sync"`
+	CreatedAt      int64    `json:"created_at"`
+	OwnerID        int64    `json:"owner_id"`
+	Auth           string   `json:"auth"`      // password | oauth | token
+	ClientID       string   `json:"client_id"` // OAuth app client ID
+	Secret         string   `json:"-"`         // app password or OAuth refresh token
+	ClientSecret   string   `json:"-"`
+	MZPanelTokenID int64    `json:"-"`                     // shared MZPanel token ID
+	ServerID       string   `json:"server_id,omitempty"`   // MZPanel server ID
+	ServerName     string   `json:"server_name,omitempty"` // MZPanel server display name
+}
+
+// NormalizeGroup trims and caps a mailbox group name.
+func NormalizeGroup(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > 48 {
+		s = strings.TrimSpace(s[:48])
+	}
+	return s
+}
+
+// NormalizeTags cleans, lowercases, deduplicates, and caps a list of mailbox tags.
+func NormalizeTags(in []string) []string {
+	out := make([]string, 0, len(in))
+	seen := map[string]bool{}
+	for _, raw := range in {
+		for _, part := range strings.Split(raw, ",") {
+			t := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(part), "#")))
+			if t == "" {
+				continue
+			}
+			if len(t) > 32 {
+				t = t[:32]
+			}
+			if seen[t] {
+				continue
+			}
+			seen[t] = true
+			out = append(out, t)
+			if len(out) >= 16 {
+				return out
+			}
+		}
+	}
+	return out
+}
+
+func encodeTags(tags []string) string {
+	norm := NormalizeTags(tags)
+	b, _ := json.Marshal(norm)
+	return string(b)
+}
+
+func decodeTags(raw string) []string {
+	var tags []string
+	if err := json.Unmarshal([]byte(raw), &tags); err != nil || tags == nil {
+		return []string{}
+	}
+	return NormalizeTags(tags)
 }
 
 // MZPanelToken stores one MZPanel API token per (owner, base_url), shared by
@@ -132,13 +188,15 @@ type MZPanelToken struct {
 	UpdatedAt int64  `json:"updated_at"`
 }
 
-const mailboxCols = `id, owner_id, kind, email, label, host, port, username, secret, auth, client_id, client_secret, active, status, last_error, last_sync, created_at, mzpanel_token_id, server_id, server_name`
+const mailboxCols = `id, owner_id, kind, email, label, group_name, tags, host, port, username, secret, auth, client_id, client_secret, active, status, last_error, last_sync, created_at, mzpanel_token_id, server_id, server_name`
 
 func scanMailbox(sc interface{ Scan(...any) error }) (Mailbox, error) {
 	var m Mailbox
-	err := sc.Scan(&m.ID, &m.OwnerID, &m.Kind, &m.Email, &m.Label, &m.Host, &m.Port, &m.Username, &m.Secret,
+	var tagsRaw string
+	err := sc.Scan(&m.ID, &m.OwnerID, &m.Kind, &m.Email, &m.Label, &m.Group, &tagsRaw, &m.Host, &m.Port, &m.Username, &m.Secret,
 		&m.Auth, &m.ClientID, &m.ClientSecret, &m.Active, &m.Status, &m.LastError, &m.LastSync, &m.CreatedAt,
 		&m.MZPanelTokenID, &m.ServerID, &m.ServerName)
+	m.Tags = decodeTags(tagsRaw)
 	return m, err
 }
 
@@ -216,14 +274,18 @@ func (s *Store) SaveMailbox(ctx context.Context, m Mailbox) (int64, error) {
 	if m.Auth == "" {
 		m.Auth = "password"
 	}
-	err := s.conn().QueryRowContext(ctx, `INSERT INTO mailboxes (owner_id, kind, email, label, host, port, username, secret, auth, client_id, client_secret, active, status, created_at, mzpanel_token_id, server_id, server_name)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,1,'pending',?,?,?,?)
+	m.Group = NormalizeGroup(m.Group)
+	tagsJSON := encodeTags(m.Tags)
+	err := s.conn().QueryRowContext(ctx, `INSERT INTO mailboxes (owner_id, kind, email, label, group_name, tags, host, port, username, secret, auth, client_id, client_secret, active, status, created_at, mzpanel_token_id, server_id, server_name)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,'pending',?,?,?,?)
  ON CONFLICT(owner_id, email) DO UPDATE SET kind = excluded.kind, host = excluded.host, port = excluded.port, username = excluded.username,
    secret = excluded.secret, auth = excluded.auth, client_id = excluded.client_id, client_secret = excluded.client_secret,
    mzpanel_token_id = excluded.mzpanel_token_id, server_id = excluded.server_id, server_name = excluded.server_name,
    active = 1, status = 'pending', last_error = '',
-   label = CASE WHEN excluded.label <> '' THEN excluded.label ELSE mailboxes.label END
- RETURNING id`, m.OwnerID, m.Kind, m.Email, m.Label, m.Host, m.Port, m.Username, m.Secret, m.Auth, m.ClientID, m.ClientSecret, time.Now().Unix(),
+   label = CASE WHEN excluded.label <> '' THEN excluded.label ELSE mailboxes.label END,
+   group_name = CASE WHEN excluded.group_name <> '' THEN excluded.group_name ELSE mailboxes.group_name END,
+   tags = CASE WHEN excluded.tags <> '[]' THEN excluded.tags ELSE mailboxes.tags END
+ RETURNING id`, m.OwnerID, m.Kind, m.Email, m.Label, m.Group, tagsJSON, m.Host, m.Port, m.Username, m.Secret, m.Auth, m.ClientID, m.ClientSecret, time.Now().Unix(),
 		m.MZPanelTokenID, m.ServerID, m.ServerName).Scan(&id)
 	if err == nil {
 		s.PruneUnusedMZPanelTokens(ctx)
@@ -243,6 +305,132 @@ func (s *Store) SetMailboxState(ctx context.Context, id int64, status, lastErr s
 // UpdateMailboxLabel updates a mailbox's display label.
 func (s *Store) UpdateMailboxLabel(ctx context.Context, id int64, label string) {
 	_, _ = s.conn().ExecContext(ctx, `UPDATE mailboxes SET label = ? WHERE id = ?`, strings.TrimSpace(label), id)
+}
+
+// UpdateMailboxGroup updates a mailbox's group name (empty clears the group).
+func (s *Store) UpdateMailboxGroup(ctx context.Context, id int64, group string) {
+	_, _ = s.conn().ExecContext(ctx, `UPDATE mailboxes SET group_name = ? WHERE id = ?`, NormalizeGroup(group), id)
+}
+
+// UpdateMailboxTags replaces a mailbox's tag list.
+func (s *Store) UpdateMailboxTags(ctx context.Context, id int64, tags []string) {
+	_, _ = s.conn().ExecContext(ctx, `UPDATE mailboxes SET tags = ? WHERE id = ?`, encodeTags(tags), id)
+}
+
+// RenameMailboxGroup renames (or clears, when to is empty) a group across owner's mailboxes.
+func (s *Store) RenameMailboxGroup(ctx context.Context, ownerID int64, from, to string) {
+	from = NormalizeGroup(from)
+	to = NormalizeGroup(to)
+	if from == "" || from == to {
+		return
+	}
+	_, _ = s.conn().ExecContext(ctx, `UPDATE mailboxes SET group_name = ? WHERE owner_id = ? AND group_name = ?`, to, ownerID, from)
+}
+
+// UnifiedInboxFilter selects messages across a user's connected mailboxes.
+type UnifiedInboxFilter struct {
+	MailboxID int64  // >0 restricts to one mailbox
+	Group     string // "" = any, "__ungrouped__" = ungrouped, else exact group name
+	Tag       string // non-empty restricts to mailboxes carrying this tag
+	Kind      string // optional provider filter: gmail | outlook | imap | mzpanel
+	Query     string // case-insensitive substring search across sender, subject, snippet, rcpt, code, mailbox meta
+	HasCode   bool   // only messages with extracted code or link
+	Limit     int    // default 100, capped at 300
+}
+
+// UnifiedSummary extends Summary with the originating connected mailbox's metadata.
+type UnifiedSummary struct {
+	Summary
+	MailboxID    int64    `json:"mailbox_id"`
+	MailboxEmail string   `json:"mailbox_email"`
+	MailboxLabel string   `json:"mailbox_label,omitempty"`
+	MailboxGroup string   `json:"mailbox_group,omitempty"`
+	MailboxTags  []string `json:"mailbox_tags,omitempty"`
+	MailboxKind  string   `json:"mailbox_kind,omitempty"`
+}
+
+// UnifiedInbox lists recent messages across all (or filtered) connected mailboxes owned by ownerID.
+func (s *Store) UnifiedInbox(ctx context.Context, ownerID int64, f UnifiedInboxFilter) ([]UnifiedSummary, error) {
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 300 {
+		limit = 300
+	}
+	where := []string{"mb.owner_id = ?"}
+	args := []any{ownerID}
+	if f.MailboxID > 0 {
+		where = append(where, "msg.mailbox_id = ?")
+		args = append(args, f.MailboxID)
+	}
+	if f.Group == "__ungrouped__" {
+		where = append(where, "mb.group_name = ''")
+	} else if g := NormalizeGroup(f.Group); g != "" {
+		where = append(where, "mb.group_name = ?")
+		args = append(args, g)
+	}
+	if k := strings.ToLower(strings.TrimSpace(f.Kind)); k != "" {
+		where = append(where, "mb.kind = ?")
+		args = append(args, k)
+	}
+	if f.HasCode {
+		where = append(where, "(msg.code <> '' OR msg.link <> '')")
+	}
+	if q := strings.ToLower(strings.TrimSpace(f.Query)); q != "" {
+		like := "%" + q + "%"
+		where = append(where, `(LOWER(msg.from_hdr) LIKE ? OR LOWER(msg.subject) LIKE ? OR LOWER(msg.snippet) LIKE ? OR LOWER(msg.rcpt) LIKE ? OR LOWER(msg.code) LIKE ? OR LOWER(mb.email) LIKE ? OR LOWER(mb.label) LIKE ? OR LOWER(mb.group_name) LIKE ? OR LOWER(mb.server_name) LIKE ? OR LOWER(mb.tags) LIKE ?)`)
+		for range 10 {
+			args = append(args, like)
+		}
+	}
+	wantTag := ""
+	if ts := NormalizeTags([]string{f.Tag}); len(ts) > 0 {
+		wantTag = ts[0]
+		// Pre-filter in SQL then exact-verify decoded slice below.
+		where = append(where, `LOWER(mb.tags) LIKE ?`)
+		args = append(args, `%"`+wantTag+`"%`)
+	}
+	sqlLimit := limit
+	if wantTag != "" {
+		sqlLimit = limit * 2
+	}
+	args = append(args, sqlLimit)
+	q := `SELECT msg.id, msg.from_hdr, msg.subject, msg.snippet, msg.received_at, msg.size, msg.html_body <> '', msg.files, msg.code, msg.link, msg.pinned_at, msg.rcpt,
+ mb.id, mb.email, mb.label, mb.group_name, mb.tags, mb.kind
+ FROM messages msg
+ JOIN mailboxes mb ON msg.mailbox_id = mb.id
+ WHERE ` + strings.Join(where, " AND ") + `
+ ORDER BY msg.received_at DESC, msg.rowid DESC
+ LIMIT ?`
+	rows, err := s.conn().QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []UnifiedSummary{}
+	for rows.Next() {
+		var u UnifiedSummary
+		var files, tagsRaw string
+		if err := rows.Scan(&u.ID, &u.From, &u.Subject, &u.Snippet, &u.ReceivedAt, &u.Size, &u.HasHTML, &files, &u.Code, &u.Link, &u.PinnedAt, &u.To,
+			&u.MailboxID, &u.MailboxEmail, &u.MailboxLabel, &u.MailboxGroup, &tagsRaw, &u.MailboxKind); err != nil {
+			return nil, err
+		}
+		tags := decodeTags(tagsRaw)
+		if wantTag != "" && !slices.Contains(tags, wantTag) {
+			continue
+		}
+		var fl []Attachment
+		_ = json.Unmarshal([]byte(files), &fl)
+		u.Attachments = len(fl)
+		u.Pinned = u.PinnedAt > 0
+		u.MailboxTags = tags
+		out = append(out, u)
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out, rows.Err()
 }
 
 // UpdateMailboxActive toggles a mailbox's active flag and status.

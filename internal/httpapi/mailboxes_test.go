@@ -629,3 +629,123 @@ func TestBulkMailboxesDryRunAndConnect(t *testing.T) {
 		t.Fatalf("u2 bulk counts = added:%v failed:%v (%v)", out2["added"], out2["failed"], out2)
 	}
 }
+
+func TestMailboxGroupsTagsUnifiedInboxAndDefault(t *testing.T) {
+	a, web, _ := testSetup(t)
+	u1 := newAdmin(t, web.URL)
+	if code, out := u1.do("POST", "/api/auth/signup", `{"email":"u1@example.com","password":"correct-horse-11"}`); code != 200 {
+		t.Fatalf("signup u1 = %d %v", code, out)
+	}
+	u2 := newAdmin(t, web.URL)
+	if code, out := u2.do("POST", "/api/auth/signup", `{"email":"u2@example.com","password":"correct-horse-22"}`); code != 200 {
+		t.Fatalf("signup u2 = %d %v", code, out)
+	}
+	user1, _ := a.Store.UserByEmail(t.Context(), "u1@example.com")
+	user2, _ := a.Store.UserByEmail(t.Context(), "u2@example.com")
+
+	// Default private_default must be "all".
+	if user1.PrivateDefault != "all" {
+		t.Fatalf("initial private_default = %q, want all", user1.PrivateDefault)
+	}
+
+	// Seed 3 mailboxes for u1 (2 in Ads, 1 ungrouped) and 1 for u2.
+	mb1, _ := a.Store.SaveMailbox(t.Context(), store.Mailbox{
+		OwnerID: user1.ID, Kind: "gmail", Email: "ads1@gmail.com", Label: "FB #1", Group: "Ads", Tags: []string{"vip", "2fa"}, Host: "imap.gmail.com", Port: 993, Username: "ads1@gmail.com", Secret: "x",
+	})
+	mb2, _ := a.Store.SaveMailbox(t.Context(), store.Mailbox{
+		OwnerID: user1.ID, Kind: "outlook", Email: "ads2@outlook.com", Label: "FB #2", Group: "Ads", Tags: []string{"2fa"}, Host: "outlook.office365.com", Port: 993, Username: "ads2@outlook.com", Secret: "x",
+	})
+	mb3, _ := a.Store.SaveMailbox(t.Context(), store.Mailbox{
+		OwnerID: user1.ID, Kind: "imap", Email: "personal@custom.test", Label: "Home", Host: "imap.custom.test", Port: 993, Username: "personal@custom.test", Secret: "x",
+	})
+	mbOther, _ := a.Store.SaveMailbox(t.Context(), store.Mailbox{
+		OwnerID: user2.ID, Kind: "gmail", Email: "secret@gmail.com", Group: "Ads", Tags: []string{"vip"}, Host: "imap.gmail.com", Port: 993, Username: "secret@gmail.com", Secret: "x",
+	})
+
+	// Seed messages across those mailboxes.
+	for _, tc := range []struct {
+		rcpt string
+		msg  *store.Message
+	}{
+		{"ads1@gmail.com", &store.Message{Summary: store.Summary{From: "Meta <noreply@meta.com>", Subject: "Login code", Snippet: "Use 654321", Code: "654321"}, Raw: []byte("raw"), MailboxID: mb1}},
+		{"ads2@outlook.com", &store.Message{Summary: store.Summary{From: "Stripe <hi@stripe.com>", Subject: "Invoice ready", Snippet: "Monthly statement"}, Raw: []byte("raw"), MailboxID: mb2}},
+		{"personal@custom.test", &store.Message{Summary: store.Summary{From: "Notion <notify@notion.so>", Subject: "Confirm email", Link: "https://notion.so/confirm?t=1"}, Raw: []byte("raw"), MailboxID: mb3}},
+		{"secret@gmail.com", &store.Message{Summary: store.Summary{From: "Bank <sec@bank.test>", Subject: "Private u2", Code: "999999"}, Raw: []byte("raw"), MailboxID: mbOther}},
+	} {
+		if _, err := a.Store.Save(t.Context(), tc.rcpt, tc.msg, 50); err != nil {
+			t.Fatalf("seed save %s: %v", tc.rcpt, err)
+		}
+	}
+
+	// GET /api/me/mailboxes returns groups and tags facets.
+	code, list := u1.do("GET", "/api/me/mailboxes", "")
+	if code != 200 || len(list["groups"].([]any)) != 1 || len(list["tags"].([]any)) != 2 {
+		t.Fatalf("mailboxes facets = %d %v", code, list)
+	}
+
+	// Unified inbox: all -> 3 messages (strictly isolated from u2).
+	code, all := u1.do("GET", "/api/me/inbox", "")
+	if code != 200 || len(all["messages"].([]any)) != 3 {
+		t.Fatalf("unified all = %d %v", code, all)
+	}
+	// Group filter: Ads -> 2 messages; __ungrouped__ -> 1 message.
+	code, ads := u1.do("GET", "/api/me/inbox?group=Ads", "")
+	if code != 200 || len(ads["messages"].([]any)) != 2 {
+		t.Fatalf("unified group=Ads = %d %v", code, ads)
+	}
+	code, ung := u1.do("GET", "/api/me/inbox?group=__ungrouped__", "")
+	if code != 200 || len(ung["messages"].([]any)) != 1 {
+		t.Fatalf("unified ungrouped = %d %v", code, ung)
+	}
+	// Tag filter: vip -> 1 message; 2fa -> 2 messages.
+	code, vip := u1.do("GET", "/api/me/inbox?tag=vip", "")
+	if code != 200 || len(vip["messages"].([]any)) != 1 {
+		t.Fatalf("unified tag=vip = %d %v", code, vip)
+	}
+	// Search q by OTP code, label, or email.
+	code, qRes := u1.do("GET", "/api/me/inbox?q=654321", "")
+	if code != 200 || len(qRes["messages"].([]any)) != 1 {
+		t.Fatalf("unified q=654321 = %d %v", code, qRes)
+	}
+	// has_code=1 -> 2 messages (OTP on mb1 + Link on mb3).
+	code, hc := u1.do("GET", "/api/me/inbox?has_code=1", "")
+	if code != 200 || len(hc["messages"].([]any)) != 2 {
+		t.Fatalf("unified has_code=1 = %d %v", code, hc)
+	}
+	// Single mailbox filter.
+	code, one := u1.do("GET", fmt.Sprintf("/api/me/inbox?mailbox_id=%d", mb2), "")
+	if code != 200 || len(one["messages"].([]any)) != 1 {
+		t.Fatalf("unified mailbox_id = %d %v", code, one)
+	}
+	// User 1 cannot access User 2's mailbox.
+	if code, _ := u1.do("GET", fmt.Sprintf("/api/me/inbox?mailbox_id=%d", mbOther), ""); code != 404 {
+		t.Fatalf("cross-user mailbox_id = %d, want 404", code)
+	}
+
+	// Bulk action: add tag + set group; cross-user ID must be ignored.
+	code, bulk := u1.do("POST", "/api/me/mailboxes/bulk-action", mustJSON(map[string]any{
+		"ids": []int64{mb3, mbOther}, "action": "group", "group": "Personal",
+	}))
+	if code != 200 || int(bulk["affected"].(float64)) != 1 {
+		t.Fatalf("bulk-action group = %d %v", code, bulk)
+	}
+	code, bulkTag := u1.do("POST", "/api/me/mailboxes/bulk-action", mustJSON(map[string]any{
+		"ids": []int64{mb1, mb2}, "action": "add_tags", "tags": []string{"us", "VIP"},
+	}))
+	if code != 200 || int(bulkTag["affected"].(float64)) != 2 {
+		t.Fatalf("bulk-action add_tags = %d %v", code, bulkTag)
+	}
+
+	// User default private inbox setting + group rename syncs private_default.
+	code, meRes := u1.do("PATCH", "/api/me", `{"private_default":"group:Ads"}`)
+	if code != 200 || meRes["user"].(map[string]any)["private_default"] != "group:Ads" {
+		t.Fatalf("PATCH /api/me private_default = %d %v", code, meRes)
+	}
+	if code, _ := u1.do("PATCH", "/api/me/mailboxes/groups", `{"from":"Ads","to":"Marketing"}`); code != 200 {
+		t.Fatalf("rename group = %d", code)
+	}
+	user1After, _ := a.Store.UserByID(t.Context(), user1.ID)
+	if user1After.PrivateDefault != "group:Marketing" {
+		t.Fatalf("private_default after group rename = %q, want group:Marketing", user1After.PrivateDefault)
+	}
+}

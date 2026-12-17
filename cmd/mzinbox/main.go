@@ -25,7 +25,7 @@ import (
 	"mzinbox/internal/store"
 )
 
-var version = "0.23.0"
+var version = "0.24.0"
 
 func main() {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")

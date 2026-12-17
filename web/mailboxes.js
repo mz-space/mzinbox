@@ -50,7 +50,10 @@
   const when = (s) => (s ? new Date(s * 1000).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Never');
   const iconBtn = (id, label, cls = '') => h('button', { type: 'button', class: `icon-btn sm ${cls}`, 'data-tip': label, 'aria-label': label, html: icon(id) });
   const pill = (cls, text) => { const p = h('span', { class: `status-pill ${cls}` }); p.append(h('span', { text })); p.dataset.tip = text; return p; };
+  const parseTags = (s) => String(s || '').split(',').map((x) => x.trim().replace(/^#+/, '').toLowerCase()).filter(Boolean);
   let isAdmin = false, lastMb = null;
+  let mbFilter = { q: '', group: '', tag: '', kind: '', status: '' };
+  let selectedIds = new Set(), editingId = 0;
 
   const boot = async () => {
     const st = await MZ.me();
@@ -222,11 +225,16 @@
       try {
         const r = await api('/mailboxes/mzpanel', {
           method: 'POST',
-          body: JSON.stringify({ token: mzpDiscovered.token, base_url: mzpDiscovered.base_url, mailboxes }),
+          body: JSON.stringify({
+            token: mzpDiscovered.token, base_url: mzpDiscovered.base_url, mailboxes,
+            group: $('mzp-group')?.value.trim() || '', tags: parseTags($('mzp-tags')?.value),
+          }),
         });
         mzpDiscovered = null;
         $('mzp-token').value = '';
         $('mzp-url').value = '';
+        if ($('mzp-group')) $('mzp-group').value = '';
+        if ($('mzp-tags')) $('mzp-tags').value = '';
         syncDrawerFooter();
         renderMailboxes(r);
         $('ways-drawer').close();
@@ -336,11 +344,18 @@
       const btn = $('mb-bulk-import'); btn.disabled = true; btn.classList.add('busy');
       $('mb-bulk-preview').disabled = true;
       try {
-        const r = await api('/mailboxes/bulk', { method: 'POST', body: JSON.stringify({ text, dry_run: false }) });
+        const r = await api('/mailboxes/bulk', {
+          method: 'POST',
+          body: JSON.stringify({ text, dry_run: false, group: $('mb-bulk-group')?.value.trim() || '', tags: parseTags($('mb-bulk-tags')?.value) }),
+        });
         bulkPreview = null;
         renderBulkResults(r, false);
         if (r.added > 0) renderMailboxes(r);
-        if (r.added > 0 && r.added === (r.results || []).length) $('mb-bulk-in').value = '';
+        if (r.added > 0 && r.added === (r.results || []).length) {
+          $('mb-bulk-in').value = '';
+          if ($('mb-bulk-group')) $('mb-bulk-group').value = '';
+          if ($('mb-bulk-tags')) $('mb-bulk-tags').value = '';
+        }
         syncDrawerFooter();
       } catch (err) { msg($('mb-err'), err.message); }
       finally { btn.disabled = false; btn.classList.remove('busy'); $('mb-bulk-preview').disabled = false; }
@@ -358,7 +373,10 @@
       if (!text) { $('mb-import').focus(); return; }
       const btn = $('mb-import-go'); btn.disabled = true; btn.classList.add('busy');
       try {
-        const r = await api('/mailboxes/import', { method: 'POST', body: JSON.stringify({ text }) });
+        const r = await api('/mailboxes/import', {
+          method: 'POST',
+          body: JSON.stringify({ text, group: $('mb-import-group')?.value.trim() || '', tags: parseTags($('mb-import-tags')?.value) }),
+        });
         const box = $('mb-import-res'); box.hidden = false; box.innerHTML = '';
         const ok = r.results.filter((x) => x.ok).length;
         box.append(h('div', { class: 'mb-import-sum', text: `${ok} of ${r.results.length} line${r.results.length === 1 ? '' : 's'} connected.` }));
@@ -372,7 +390,12 @@
           box.append(row);
         }
         if (ok) renderMailboxes(r);
-        if (ok && ok === r.results.length) { $('mb-import').value = ''; $('paste-drawer').close(); }
+        if (ok && ok === r.results.length) {
+          $('mb-import').value = '';
+          if ($('mb-import-group')) $('mb-import-group').value = '';
+          if ($('mb-import-tags')) $('mb-import-tags').value = '';
+          $('paste-drawer').close();
+        }
       } catch (err) { msg($('mb-import-err'), err.message); }
       finally { btn.disabled = false; btn.classList.remove('busy'); }
     };
@@ -390,7 +413,10 @@
       if (!email || !cid || !rt) { msg($('mb-err'), t('mb.ol.need')); return; }
       const btn = $('ol-add'); btn.disabled = true; btn.classList.add('busy');
       try {
-        const r = await api('/mailboxes/import', { method: 'POST', body: JSON.stringify({ text: `${email}|${cid}|${rt}` }) });
+        const r = await api('/mailboxes/import', {
+          method: 'POST',
+          body: JSON.stringify({ text: `${email}|${cid}|${rt}`, group: $('ol-group')?.value.trim() || '', tags: parseTags($('ol-tags')?.value) }),
+        });
         const x = r.results && r.results[0];
         if (!x || !x.ok) throw new Error((x && x.error) || 'Could not connect');
         renderMailboxes(r); $('ol-form').reset(); $('ways-drawer').close();
@@ -402,8 +428,9 @@
       const btn = $('mb-add'); btn.disabled = true; btn.classList.add('busy');
       try {
         const r = await api('/mailboxes', { method: 'POST', body: JSON.stringify({ kind: mbKind, email: $('mb-email').value, password: $('mb-pass').value,
-          host: $('mb-host').value, port: Number($('mb-port').value) || 993, username: $('mb-user').value, label: $('mb-label').value }) });
-        ['mb-email', 'mb-pass', 'mb-host', 'mb-user', 'mb-label'].forEach((id) => ($(id).value = ''));
+          host: $('mb-host').value, port: Number($('mb-port').value) || 993, username: $('mb-user').value, label: $('mb-label').value,
+          group: $('mb-group')?.value.trim() || '', tags: parseTags($('mb-tags')?.value) }) });
+        ['mb-email', 'mb-pass', 'mb-host', 'mb-user', 'mb-label', 'mb-group', 'mb-tags'].forEach((id) => { if ($(id)) $(id).value = ''; });
         renderMailboxes(r); $('ways-drawer').close();
       } catch (err) { msg($('mb-err'), err.message); }
       finally { btn.disabled = false; btn.classList.remove('busy'); }
@@ -417,36 +444,168 @@
       const d = Date.now() / 1000 - t;
       return d < 60 ? 'just now' : d < 3600 ? `${Math.round(d / 60)} min ago` : d < 86400 ? `${Math.round(d / 3600)} h ago` : when(t);
     };
+    const filteredMailboxes = (list) => {
+      const q = mbFilter.q.trim().toLowerCase();
+      return list.filter((m) => {
+        if (mbFilter.group === '__ungrouped__' && m.group) return false;
+        if (mbFilter.group && mbFilter.group !== '__ungrouped__' && m.group !== mbFilter.group) return false;
+        if (mbFilter.tag && !(m.tags || []).includes(mbFilter.tag)) return false;
+        if (mbFilter.kind && m.kind !== mbFilter.kind) return false;
+        if (mbFilter.status === 'ok' && (!m.active || m.status !== 'ok')) return false;
+        if (mbFilter.status === 'error' && (!m.active || (m.status !== 'error' && m.status !== 'needs_attention'))) return false;
+        if (mbFilter.status === 'paused' && m.active) return false;
+        if (q) {
+          const hay = [m.email, m.label, m.group, m.server_name, ...(m.tags || [])].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    };
+    const runBulkAction = async (payload) => {
+      msg($('mb-list-err'), '');
+      try {
+        const r = await api('/mailboxes/bulk-action', { method: 'POST', body: JSON.stringify({ ids: [...selectedIds], ...payload }) });
+        if (payload.action === 'delete') selectedIds.clear();
+        renderMailboxes(r);
+      } catch (e) { msg($('mb-list-err'), e.message); }
+    };
+    const renderBulkBar = () => {
+      const bar = $('mb-bulkbar');
+      if (!bar) return;
+      if (!selectedIds.size) { bar.hidden = true; bar.innerHTML = ''; return; }
+      bar.hidden = false;
+      bar.innerHTML = '';
+      bar.append(h('span', { class: 'mb-bulk-n', text: `${selectedIds.size} selected` }));
+      const acts = h('div', { class: 'mb-bulk-acts' });
+      const grpIn = h('input', { class: 'field mb-bulk-in', list: 'mb-groups-dl', placeholder: 'Group name (empty=clear)' });
+      const grpBtn = h('button', { type: 'button', class: 'btn btn-head btn-sm', text: 'Set group' });
+      grpBtn.onclick = () => runBulkAction({ action: 'group', group: grpIn.value.trim() });
+      const tagIn = h('input', { class: 'field mono mb-bulk-in', placeholder: 'tags: vip, 2fa' });
+      const addTagBtn = h('button', { type: 'button', class: 'btn btn-head btn-sm', text: '+ Tag' });
+      addTagBtn.onclick = () => { const ts = parseTags(tagIn.value); if (ts.length) runBulkAction({ action: 'add_tags', tags: ts }); };
+      const rmTagBtn = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: '- Tag' });
+      rmTagBtn.onclick = () => { const ts = parseTags(tagIn.value); if (ts.length) runBulkAction({ action: 'remove_tags', tags: ts }); };
+      const pauseBtn = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Pause' });
+      pauseBtn.onclick = () => runBulkAction({ action: 'pause' });
+      const resBtn = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Resume' });
+      resBtn.onclick = () => runBulkAction({ action: 'resume' });
+      const syncBtn = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Sync' });
+      syncBtn.onclick = () => runBulkAction({ action: 'sync' });
+      const delBtn = h('button', { type: 'button', class: 'btn btn-glass btn-sm danger', text: 'Remove' });
+      delBtn.onclick = async () => {
+        const ok = await MZ.confirm({ title: `Remove ${selectedIds.size} mailboxes?`, body: 'Stored mail for these mailboxes will be deleted. Nothing changes in the external accounts.', ok: 'Remove', danger: true });
+        if (ok) runBulkAction({ action: 'delete' });
+      };
+      const clrBtn = h('button', { type: 'button', class: 'link-btn', text: 'Clear' });
+      clrBtn.onclick = () => { selectedIds.clear(); renderMailboxes(lastMb); };
+      acts.append(grpIn, grpBtn, tagIn, addTagBtn, rmTagBtn, pauseBtn, resBtn, syncBtn, delBtn, clrBtn);
+      bar.append(acts);
+    };
+    const renderToolbar = (r, visible) => {
+      const tb = $('mb-toolbar');
+      if (!tb) return;
+      if (!r.mailboxes.length) { tb.hidden = true; tb.innerHTML = ''; return; }
+      tb.hidden = false;
+      const groups = r.groups || [];
+      const tags = r.tags || [];
+      // Populate datalist for group autocomplete across all forms
+      const dl = $('mb-groups-dl');
+      if (dl) { dl.innerHTML = ''; for (const g of groups) dl.append(h('option', { value: g.name })); }
+      const hadFocus = document.activeElement?.id === 'mb-q';
+      const curPos = hadFocus ? document.activeElement.selectionStart : null;
+      tb.innerHTML = '';
+      // Select-all visible checkbox
+      const allVisChecked = visible.length > 0 && visible.every((m) => selectedIds.has(m.id));
+      const selAll = h('label', { class: 'mb-sel-all' });
+      const chkAll = h('input', { type: 'checkbox' });
+      chkAll.checked = allVisChecked;
+      chkAll.onchange = () => {
+        if (chkAll.checked) visible.forEach((m) => selectedIds.add(m.id));
+        else visible.forEach((m) => selectedIds.delete(m.id));
+        renderMailboxes(lastMb);
+      };
+      selAll.append(chkAll, h('span', { text: `${visible.length}/${r.mailboxes.length}` }));
+      const sw = h('div', { class: 'mb-search' });
+      sw.innerHTML = icon('i-search');
+      const qIn = h('input', { id: 'mb-q', type: 'search', class: 'field', placeholder: 'Search email, label, group, tag…', value: mbFilter.q });
+      qIn.oninput = () => { mbFilter.q = qIn.value; renderMailboxes(lastMb); };
+      sw.append(qIn);
+      // Group filter
+      const gSel = h('select', { class: 'field mb-sel', 'aria-label': 'Group' });
+      gSel.append(h('option', { value: '', text: 'All groups' }));
+      for (const g of groups) gSel.append(h('option', { value: g.name, text: `${g.name} (${g.count})` }));
+      const ung = r.mailboxes.filter((m) => !m.group).length;
+      if (groups.length && ung) gSel.append(h('option', { value: '__ungrouped__', text: `Ungrouped (${ung})` }));
+      gSel.value = mbFilter.group;
+      gSel.onchange = () => { mbFilter.group = gSel.value; renderMailboxes(lastMb); };
+      // Tag filter
+      const tSel = h('select', { class: 'field mb-sel', 'aria-label': 'Tag' });
+      tSel.append(h('option', { value: '', text: 'All tags' }));
+      for (const tg of tags) tSel.append(h('option', { value: tg.name, text: `#${tg.name} (${tg.count})` }));
+      tSel.value = mbFilter.tag;
+      tSel.onchange = () => { mbFilter.tag = tSel.value; renderMailboxes(lastMb); };
+      // Provider filter
+      const kSel = h('select', { class: 'field mb-sel', 'aria-label': 'Provider' });
+      kSel.append(h('option', { value: '', text: 'All providers' }), h('option', { value: 'gmail', text: 'Gmail' }), h('option', { value: 'outlook', text: 'Outlook' }), h('option', { value: 'mzpanel', text: 'MZPanel' }), h('option', { value: 'imap', text: 'IMAP' }));
+      kSel.value = mbFilter.kind;
+      kSel.onchange = () => { mbFilter.kind = kSel.value; renderMailboxes(lastMb); };
+      // Status filter
+      const sSel = h('select', { class: 'field mb-sel', 'aria-label': 'Status' });
+      sSel.append(h('option', { value: '', text: 'All status' }), h('option', { value: 'ok', text: 'Synced' }), h('option', { value: 'error', text: 'Errors' }), h('option', { value: 'paused', text: 'Paused' }));
+      sSel.value = mbFilter.status;
+      sSel.onchange = () => { mbFilter.status = sSel.value; renderMailboxes(lastMb); };
+      tb.append(selAll, sw, gSel, tSel, kSel, sSel);
+      // If a real group is selected, offer a quick Rename/Dissolve group button + Open in reader
+      if (mbFilter.group && mbFilter.group !== '__ungrouped__') {
+        const openGrp = h('a', { class: 'btn btn-head btn-sm', href: `/private#group:${encodeURIComponent(mbFilter.group)}`, target: '_blank', rel: 'noopener', html: `${icon('i-inbox')}<span>Read group</span>` });
+        const renGrp = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Rename group' });
+        renGrp.onclick = async () => {
+          const next = window.prompt(`Rename group "${mbFilter.group}" (leave empty to ungroup):`, mbFilter.group);
+          if (next === null || next.trim() === mbFilter.group) return;
+          try {
+            const res = await api('/mailboxes/groups', { method: 'PATCH', body: JSON.stringify({ from: mbFilter.group, to: next.trim() }) });
+            mbFilter.group = next.trim();
+            renderMailboxes(res);
+          } catch (e) { msg($('mb-list-err'), e.message); }
+        };
+        tb.append(openGrp, renGrp);
+      }
+      if (hadFocus) { const el = $('mb-q'); el?.focus(); if (curPos !== null) el?.setSelectionRange(curPos, curPos); }
+    };
     const renderMailboxes = (r) => {
       lastMb = r;
+      // Drop any selected IDs that no longer exist
+      const validIds = new Set(r.mailboxes.map((m) => m.id));
+      for (const id of [...selectedIds]) if (!validIds.has(id)) selectedIds.delete(id);
+      window.dispatchEvent(new CustomEvent('mzinbox:mailboxes', { detail: r }));
       mbOutlook = r.outlook; setMbKind(mbKind);
       const room = r.room < 0 ? '' : ` · ${r.room} more allowed`;
+      const gCount = (r.groups || []).length;
+      const gNote = gCount ? ` · ${gCount} group${gCount === 1 ? '' : 's'}` : '';
       $('mb-sum').textContent = r.mailboxes.length
-        ? `${r.mailboxes.length} connected${room} · only you can read them.`
+        ? `${r.mailboxes.length} connected${gNote}${room} · only you can read them.`
         : 'Your own Gmail, Outlook, MZPanel or IMAP accounts, read privately. Only you can read them.';
       $('ms-redirect').replaceChildren(copyVal(r.outlook.redirect_uri));
+      const visible = filteredMailboxes(r.mailboxes);
+      renderToolbar(r, visible);
+      renderBulkBar();
       const box = $('mb-list'); box.innerHTML = '';
       if (!r.mailboxes.length) { box.append(h('div', { class: 'empty-note', text: 'No mailboxes yet. Paste your accounts to connect the first one.' })); return; }
-      for (const m of r.mailboxes) {
+      if (!visible.length) { box.append(h('div', { class: 'empty-note', text: 'No mailboxes match the current search or filter.' })); return; }
+      for (const m of visible) {
         const card = h('div', { class: 'panel mb-card' });
         const head = h('div', { class: 'mb-head' });
+        const chk = h('input', { type: 'checkbox', class: 'mb-chk', 'aria-label': `Select ${m.email}` });
+        chk.checked = selectedIds.has(m.id);
+        chk.onchange = () => { if (chk.checked) selectedIds.add(m.id); else selectedIds.delete(m.id); renderToolbar(lastMb, visible); renderBulkBar(); };
+        head.append(chk);
         head.append(h('span', { class: `mb-ic ${m.kind}`, html: mbIcon(m.kind) }));
         const title = h('div', { class: 'mb-title' });
         const emailRow = h('b', { class: 'mono', text: m.email });
         if (m.kind === 'mzpanel') emailRow.append(h('span', { class: 'mb-badge mzpanel', text: 'MZPanel' }));
         title.append(emailRow);
-        // rename in place: the pencil swaps the subtitle for an input
-        const ren = h('button', { type: 'button', class: 'mb-ren', 'data-tip': 'Rename', 'aria-label': `Rename ${m.email}`, html: icon('i-edit') });
-        ren.onclick = () => {
-          const inp = h('input', { class: 'field mb-ren-in', value: m.label, placeholder: 'Name, e.g. Signups #1', 'aria-label': 'Name' });
-          const save = async () => {
-            if (inp.value.trim() === m.label) { renderMailboxes(lastMb); return; }
-            try { renderMailboxes(await api(`/mailboxes/${m.id}`, { method: 'PATCH', body: JSON.stringify({ label: inp.value }) })); } catch (e) { msg($('mb-list-err'), e.message); }
-          };
-          inp.onkeydown = (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') renderMailboxes(lastMb); };
-          inp.onblur = save;
-          sub.replaceWith(inp); ren.hidden = true; inp.focus(); inp.select();
-        };
+        const ren = h('button', { type: 'button', class: 'mb-ren', 'data-tip': 'Edit name, group & tags', 'aria-label': `Edit ${m.email}`, html: icon('i-edit') });
+        ren.onclick = () => { editingId = editingId === m.id ? 0 : m.id; renderMailboxes(lastMb); };
         emailRow.append(ren);
         const srcText = m.kind === 'mzpanel'
           ? (m.server_name || 'MZPanel')
@@ -457,6 +616,20 @@
               : 'Outlook · Microsoft sign-in';
         const sub = h('small', { text: `${m.label ? `${m.label} · ` : ''}${srcText} · ${m.messages} stored` });
         title.append(sub);
+        if (m.group || (m.tags && m.tags.length)) {
+          const chips = h('div', { class: 'mb-chips' });
+          if (m.group) {
+            const gBtn = h('button', { type: 'button', class: 'mb-grp', text: m.group });
+            gBtn.onclick = () => { mbFilter.group = mbFilter.group === m.group ? '' : m.group; renderMailboxes(lastMb); };
+            chips.append(gBtn);
+          }
+          for (const tg of (m.tags || [])) {
+            const tBtn = h('button', { type: 'button', class: 'mb-tg', text: `#${tg}` });
+            tBtn.onclick = () => { mbFilter.tag = mbFilter.tag === tg ? '' : tg; renderMailboxes(lastMb); };
+            chips.append(tBtn);
+          }
+          title.append(chips);
+        }
         head.append(title);
         const st = !m.active
           ? pill('off', 'Paused')
@@ -485,7 +658,32 @@
         const acts = h('div', { class: 'mb-acts' }); acts.append(view, pause, sync, del); head.append(acts);
         card.append(head);
 
-  card.append(h('div', { class: 'mb-foot' }, h('button', { type: 'button', class: 'btn btn-glass btn-sm', html: `${icon('i-external')}Open inbox` , onclick: () => window.open(`/private#${m.id}`, '_blank', 'noopener') })));
+        if (editingId === m.id) {
+          const ed = h('form', { class: 'mb-edit-box' });
+          const grid = h('div', { class: 'mb-edit-grid' });
+          const lIn = h('input', { class: 'field', value: m.label || '', placeholder: 'e.g. Signups #1' });
+          const gIn = h('input', { class: 'field', list: 'mb-groups-dl', value: m.group || '', placeholder: 'e.g. Work, Ads' });
+          const tIn = h('input', { class: 'field mono', value: (m.tags || []).join(', '), placeholder: 'vip, 2fa, us' });
+          const mkF = (lbl, inp) => { const f = h('label', { class: 'fld' }); f.append(h('span', { text: lbl }), inp); return f; };
+          grid.append(mkF('Name / label', lIn), mkF('Group', gIn), mkF('Tags (comma-separated)', tIn));
+          const foot = h('div', { class: 'mb-edit-foot' });
+          const cBtn = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Cancel' });
+          cBtn.onclick = () => { editingId = 0; renderMailboxes(lastMb); };
+          const sBtn = h('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: 'Save' });
+          foot.append(cBtn, sBtn);
+          ed.append(grid, foot);
+          ed.onsubmit = async (e) => {
+            e.preventDefault(); msg($('mb-list-err'), '');
+            try {
+              const res = await api(`/mailboxes/${m.id}`, { method: 'PATCH', body: JSON.stringify({ label: lIn.value, group: gIn.value.trim(), tags: parseTags(tIn.value) }) });
+              editingId = 0;
+              renderMailboxes(res);
+            } catch (err) { msg($('mb-list-err'), err.message); }
+          };
+          card.append(ed);
+        }
+
+        card.append(h('div', { class: 'mb-foot' }, h('button', { type: 'button', class: 'btn btn-glass btn-sm', html: `${icon('i-external')}Open inbox`, onclick: () => window.open(`/private#${m.id}`, '_blank', 'noopener') })));
         box.append(card);
       }
     };

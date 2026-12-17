@@ -33,33 +33,41 @@ CREATE TABLE IF NOT EXISTS recovery_codes (
   PRIMARY KEY (user_id, code_hash));
 CREATE TABLE IF NOT EXISTS reset_tokens (
   token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL);`)
-	return err
+	if err != nil {
+		return err
+	}
+	_, _ = db.Exec(`ALTER TABLE users ADD COLUMN private_default TEXT NOT NULL DEFAULT 'all'`)
+	return nil
 }
 
 // User represents a registered account. PassHash is never serialized to JSON.
 type User struct {
-	ID          int64  `json:"id"`
-	Email       string `json:"email"`
-	Name        string `json:"name"`
-	Role        string `json:"role"`   // user | admin
-	Status      string `json:"status"` // active | disabled
-	CreatedAt   int64  `json:"created_at"`
-	LastLoginAt int64  `json:"last_login_at"`
-	PassHash    string `json:"-"`
+	ID             int64  `json:"id"`
+	Email          string `json:"email"`
+	Name           string `json:"name"`
+	Role           string `json:"role"`            // user | admin
+	Status         string `json:"status"`          // active | disabled
+	PrivateDefault string `json:"private_default"` // all | last | group:<name> | tag:<name> | mailbox:<id>
+	CreatedAt      int64  `json:"created_at"`
+	LastLoginAt    int64  `json:"last_login_at"`
+	PassHash       string `json:"-"`
 }
 
 // IsAdmin reports whether u is an active administrator.
 func (u *User) IsAdmin() bool { return u != nil && u.Role == "admin" && u.Status == "active" }
 
-const userCols = `id, email, name, role, status, created_at, last_login_at, pass_hash`
+const userCols = `id, email, name, role, status, private_default, created_at, last_login_at, pass_hash`
 
 func scanUser(sc interface{ Scan(...any) error }) (*User, error) {
 	u := &User{}
-	if err := sc.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.CreatedAt, &u.LastLoginAt, &u.PassHash); err != nil {
+	if err := sc.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.Status, &u.PrivateDefault, &u.CreatedAt, &u.LastLoginAt, &u.PassHash); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
+	}
+	if u.PrivateDefault == "" {
+		u.PrivateDefault = "all"
 	}
 	return u, nil
 }
@@ -148,6 +156,47 @@ func (s *Store) TouchUserLogin(ctx context.Context, id int64) {
 // UpdateUserName updates a user's display name.
 func (s *Store) UpdateUserName(ctx context.Context, id int64, name string) {
 	_, _ = s.conn().ExecContext(ctx, `UPDATE users SET name = ? WHERE id = ?`, strings.TrimSpace(name), id)
+}
+
+// NormalizePrivateDefault sanitizes a user's default /private inbox preference.
+func NormalizePrivateDefault(v string) string {
+	v = strings.TrimSpace(v)
+	switch {
+	case v == "" || v == "all":
+		return "all"
+	case v == "last":
+		return "last"
+	case strings.HasPrefix(v, "group:"):
+		g := NormalizeGroup(strings.TrimPrefix(v, "group:"))
+		if g == "" {
+			return "all"
+		}
+		return "group:" + g
+	case strings.HasPrefix(v, "tag:"):
+		ts := NormalizeTags([]string{strings.TrimPrefix(v, "tag:")})
+		if len(ts) == 0 {
+			return "all"
+		}
+		return "tag:" + ts[0]
+	case strings.HasPrefix(v, "mailbox:"):
+		idStr := strings.TrimSpace(strings.TrimPrefix(v, "mailbox:"))
+		if idStr == "" {
+			return "all"
+		}
+		for _, r := range idStr {
+			if r < '0' || r > '9' {
+				return "all"
+			}
+		}
+		return "mailbox:" + idStr
+	default:
+		return "all"
+	}
+}
+
+// UpdateUserPrivateDefault updates a user's preferred default /private view.
+func (s *Store) UpdateUserPrivateDefault(ctx context.Context, id int64, val string) {
+	_, _ = s.conn().ExecContext(ctx, `UPDATE users SET private_default = ? WHERE id = ?`, NormalizePrivateDefault(val), id)
 }
 
 // UpdateUserRole updates a user's role.

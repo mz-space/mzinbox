@@ -21,7 +21,11 @@
       'pw.copied': 'Generated and copied. Save it in your password manager.',
       'pw.s1': 'Weak', 'pw.s2': 'Fair', 'pw.s3': 'Good', 'pw.s4': 'Strong',
       'ac.recovery.h': 'Each code resets your password once if you forget it. Keep them somewhere safe.',
-      'ac.settings': 'Account settings', 'ac.settings.h': 'Your name, password and recovery codes.', 'ac.signin.with': 'Used to sign in',
+      'ac.settings': 'Account settings', 'ac.settings.h': 'Your name, private inbox default, password and recovery codes.', 'ac.signin.with': 'Used to sign in',
+      'ac.privdef': 'Default private inbox', 'ac.privdef.l': 'Open this view by default on Gmail & Outlook (/private)',
+      'ac.privdef.h': 'Defaults to All mailboxes. Pick a specific group, tag, mailbox, or remember last opened.',
+      'ac.privdef.all': 'All mailboxes (default)', 'ac.privdef.last': 'Remember last opened',
+      'ac.privdef.grp': 'Group: {g}', 'ac.privdef.tag': 'Tag: #{t}', 'ac.privdef.mb': 'Mailbox: {e}',
       'ac.edit': 'Edit', 'ac.change.open': 'Change', 'ac.cancel': 'Cancel', 'ac.noname': 'Not set',
       'ac.left': '{n} of 10 codes left.', 'ac.left0': 'No codes left — create new ones now.',
       'ac.confirm.t': 'Create new recovery codes?', 'ac.confirm.b': 'Your old codes stop working right away.', 'ac.confirm.ok': 'Create new codes',
@@ -194,20 +198,63 @@
     const st = await MZ.me();
     if (!st.user) { location.href = `/login?next=${encodeURIComponent('/account')}`; return; }
     let u = st.user;
+    let mbSnap = { mailboxes: [], groups: [], tags: [] };
+    const privDefLabel = (val) => {
+      const v = val || 'all';
+      if (v === 'all') return t('ac.privdef.all');
+      if (v === 'last') return t('ac.privdef.last');
+      if (v.startsWith('group:')) return t('ac.privdef.grp', { g: v.slice(6) });
+      if (v.startsWith('tag:')) return t('ac.privdef.tag', { t: v.slice(4) });
+      if (v.startsWith('mailbox:')) {
+        const id = Number(v.slice(8));
+        const m = (mbSnap.mailboxes || []).find((x) => x.id === id);
+        return t('ac.privdef.mb', { e: m ? m.email : `#${id}` });
+      }
+      return t('ac.privdef.all');
+    };
+    const fillPrivDef = () => {
+      const sel = $('ac-privdef-sel');
+      if (!sel) return;
+      const cur = u.private_default || 'all';
+      sel.innerHTML = '';
+      sel.append(h('option', { value: 'all', text: t('ac.privdef.all') }));
+      sel.append(h('option', { value: 'last', text: t('ac.privdef.last') }));
+      if ((mbSnap.groups || []).length) {
+        const og = h('optgroup', { label: 'Groups' });
+        for (const g of mbSnap.groups) og.append(h('option', { value: `group:${g.name}`, text: `${g.name} (${g.count})` }));
+        sel.append(og);
+      }
+      if ((mbSnap.tags || []).length) {
+        const og = h('optgroup', { label: 'Tags' });
+        for (const tg of mbSnap.tags) og.append(h('option', { value: `tag:${tg.name}`, text: `#${tg.name} (${tg.count})` }));
+        sel.append(og);
+      }
+      if ((mbSnap.mailboxes || []).length) {
+        const og = h('optgroup', { label: 'Mailboxes' });
+        for (const m of mbSnap.mailboxes) og.append(h('option', { value: `mailbox:${m.id}`, text: m.label ? `${m.email} (${m.label})` : m.email }));
+        sel.append(og);
+      }
+      if (![...sel.options].some((o) => o.value === cur)) sel.append(h('option', { value: cur, text: privDefLabel(cur) }));
+      sel.value = cur;
+      const vEl = $('ac-privdef-v');
+      if (vEl) vEl.textContent = privDefLabel(cur);
+    };
     const paint = () => {
       $('ac-hello').textContent = u.name || u.email.split('@')[0];
       $('ac-email').textContent = u.email; $('ac-mail').textContent = u.email; $('ac-name').value = u.name || '';
       $('ac-name-v').textContent = u.name || t('ac.noname'); $('ac-name-v').classList.toggle('dim', !u.name);
       $('ac-av').textContent = (u.name || u.email).trim().charAt(0).toUpperCase();
       $('ac-admin').hidden = u.role !== 'admin';
+      fillPrivDef();
     };
+    window.addEventListener('mzinbox:mailboxes', (e) => { mbSnap = e.detail || mbSnap; fillPrivDef(); });
     let left = st.recovery_left ?? 0;
     const paintLeft = () => {
       $('ac-rc-left').textContent = left ? t('ac.left', { n: left }) : t('ac.left0');
       $('ac-rc-left').classList.toggle('warn-txt', left <= 2);
     };
     paint(); paintLeft(); pwFields();
-    MZ.onLang(paintLeft);
+    MZ.onLang(() => { paintLeft(); fillPrivDef(); });
     // expandable rows: Edit / Change opens the form inline
     const openRow = (row, on) => {
       row.querySelector('.set-body').hidden = !on;
@@ -226,6 +273,13 @@
       try { u = (await api('/api/me', { method: 'PATCH', body: JSON.stringify({ name: $('ac-name').value }) })).user; paint(); openRow($('ac-profile'), false); ok('ac-profile-ok'); }
       catch (x) { err(x.message); }
     };
+    if ($('ac-privdef')) {
+      $('ac-privdef').onsubmit = async (e) => {
+        e.preventDefault(); err('');
+        try { u = (await api('/api/me', { method: 'PATCH', body: JSON.stringify({ private_default: $('ac-privdef-sel').value }) })).user; paint(); openRow($('ac-privdef'), false); ok('ac-privdef-ok'); }
+        catch (x) { err(x.message); }
+      };
+    }
     $('ac-pass').onsubmit = async (e) => {
       e.preventDefault(); err(''); busy(e.target, true);
       try { await api('/api/me/password', { method: 'PUT', body: JSON.stringify({ current: $('ac-cur').value, new: $('ac-new').value }) }); $('ac-cur').value = ''; $('ac-new').value = ''; openRow($('ac-pass'), false); ok('ac-pass-ok'); }

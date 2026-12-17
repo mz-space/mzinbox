@@ -57,6 +57,9 @@
         </div>
       </div>
       <p id="mb-list-err" class="error" role="alert" hidden></p>
+      <div id="mb-toolbar" class="mb-toolbar" hidden></div>
+      <div id="mb-bulkbar" class="mb-bulkbar" hidden></div>
+      <datalist id="mb-groups-dl"></datalist>
       <div id="mb-list" class="mb-list"></div>
     </section>
       <dialog class="dlg drawer" id="paste-drawer" aria-labelledby="paste-dt">
@@ -68,6 +71,10 @@
           </div>
           <div class="drawer-body">
             <textarea id="mb-import" class="field mb-import" rows="7" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="you@gmail.com  client_id.apps.googleusercontent.com  GOCSPX-secret  1//04refreshtoken&#10;you@outlook.com  d26d9b57-51c0-4ad4-933e-23e18d6d55b1  M.refreshtoken&#10;you@gmail.com  abcd efgh ijkl mnop   (app password)"></textarea>
+            <div class="mb-meta-row">
+              <label class="fld"><span data-i18n="mb.group">Group <small>optional</small></span><input id="mb-import-group" class="field" list="mb-groups-dl" autocomplete="off" placeholder="e.g. Batch 01, Ads" /></label>
+              <label class="fld"><span data-i18n="mb.tags">Tags <small>comma-separated</small></span><input id="mb-import-tags" class="field mono" autocomplete="off" placeholder="vip, 2fa, us" /></label>
+            </div>
             <p class="small mb-legend"><b>Recognised:</b> email · Google client id (<code>…apps.googleusercontent.com</code>) + secret (<code>GOCSPX-…</code>) + refresh token (<code>1//…</code>) · Outlook client id (a GUID) + refresh token · or an app password. Lines starting with <code>#</code> are skipped.</p>
             <div id="mb-import-res" class="mb-import-res" hidden></div>
             <p id="mb-import-err" class="error" role="alert" hidden></p>
@@ -111,6 +118,8 @@
             <label class="fld imap-only"><span>Port <small>SSL/TLS</small></span><input id="mb-port" class="field mono" type="number" value="993" /></label>
             <label class="fld imap-only"><span>Username <small>if not the email</small></span><input id="mb-user" class="field mono" autocomplete="off" /></label>
             <label class="fld"><span>Name <small>optional</small></span><input id="mb-label" class="field" autocomplete="off" placeholder="e.g. Signups #1" /></label>
+            <label class="fld"><span>Group <small>optional</small></span><input id="mb-group" class="field" list="mb-groups-dl" autocomplete="off" placeholder="e.g. Work, Ads" /></label>
+            <label class="fld"><span>Tags <small>comma-separated</small></span><input id="mb-tags" class="field mono" autocomplete="off" placeholder="vip, 2fa" /></label>
           </div>
         </form>
         <div id="mb-outlook" class="mb-outlook" hidden>
@@ -124,6 +133,10 @@
             <label class="fld"><span>Email</span><input id="ol-email" class="field" type="email" autocomplete="off" placeholder="you@outlook.com" /></label>
             <label class="fld"><span>Client ID <small data-i18n="mb.ol.cid">Azure application (GUID)</small></span><input id="ol-cid" class="field mono" autocomplete="off" spellcheck="false" placeholder="d26d9b57-51c0-4ad4-933e-23e18d6d55b1" /></label>
             <label class="fld"><span>Refresh token</span><textarea id="ol-rt" class="field mono" rows="3" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="M.C5_…"></textarea></label>
+            <div class="mb-meta-row">
+              <label class="fld"><span>Group <small>optional</small></span><input id="ol-group" class="field" list="mb-groups-dl" autocomplete="off" placeholder="e.g. Work, Ads" /></label>
+              <label class="fld"><span>Tags <small>comma-separated</small></span><input id="ol-tags" class="field mono" autocomplete="off" placeholder="vip, 2fa" /></label>
+            </div>
             <p class="small muted" data-i18n="mb.ol.hint">Many accounts at once? Use Bulk import: email|client_id|refresh_token per line.</p>
           </form>
           <div id="ms-setup" hidden>
@@ -150,6 +163,10 @@
                 <button type="button" class="link-btn" id="mzp-back">Change token</button>
               </div>
             </div>
+            <div class="mb-meta-row">
+              <label class="fld"><span>Group <small>optional</small></span><input id="mzp-group" class="field" list="mb-groups-dl" autocomplete="off" placeholder="e.g. Fleet, Prod" /></label>
+              <label class="fld"><span>Tags <small>comma-separated</small></span><input id="mzp-tags" class="field mono" autocomplete="off" placeholder="mzpanel, ops" /></label>
+            </div>
             <div id="mzp-groups" class="mzp-groups"></div>
           </div>
         </div>
@@ -158,6 +175,10 @@
             <span data-i18n="mb.bulk.label">Accounts (one per line)</span>
             <textarea id="mb-bulk-in" class="field mb-import" rows="6" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="you@gmail.com|client_id.apps.googleusercontent.com|GOCSPX-secret|1//04refresh&#10;you@outlook.com|d26d9b57-51c0-4ad4-933e-23e18d6d55b1|M.C5_refresh&#10;you@gmail.com:abcdefghijklmnop&#10;you@example.com|password|imap.example.com:993&#10;mzp_api_token"></textarea>
           </label>
+          <div class="mb-meta-row">
+            <label class="fld"><span>Group <small>optional</small></span><input id="mb-bulk-group" class="field" list="mb-groups-dl" autocomplete="off" placeholder="e.g. Batch 01, Ads" /></label>
+            <label class="fld"><span>Tags <small>comma-separated</small></span><input id="mb-bulk-tags" class="field mono" autocomplete="off" placeholder="vip, 2fa, us" /></label>
+          </div>
           <details class="mb-guide" open>
             <summary>
               <svg class="ic sm"><use href="#i-info"/></svg>
@@ -222,6 +243,19 @@
           <div class="set-acts"><span class="ok-note" id="ac-profile-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span data-i18n="ac.saved">Saved</span></span><button type="button" class="btn btn-head btn-sm" data-set-open data-i18n="ac.edit">Edit</button></div>
           <div class="set-body" hidden>
             <div class="fld"><label for="ac-name" data-i18n="a.name">Name</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-user"/></svg><input id="ac-name" class="field" autocomplete="name" /></div></div>
+            <div class="set-foot"><button type="button" class="btn btn-glass btn-sm" data-set-close data-i18n="ac.cancel">Cancel</button><button class="btn btn-primary btn-sm" type="submit" data-i18n="ac.save">Save</button></div>
+          </div>
+        </form>
+        <form class="set-row" id="ac-privdef" data-set>
+          <span class="set-ic"><svg class="ic"><use href="#i-inbox"/></svg></span>
+          <div class="set-l"><b data-i18n="ac.privdef">Default private inbox</b><span id="ac-privdef-v">All mailboxes</span></div>
+          <div class="set-acts"><span class="ok-note" id="ac-privdef-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span data-i18n="ac.saved">Saved</span></span><button type="button" class="btn btn-head btn-sm" data-set-open data-i18n="ac.edit">Edit</button></div>
+          <div class="set-body" hidden>
+            <div class="fld">
+              <label for="ac-privdef-sel" data-i18n="ac.privdef.l">Open this view by default on Gmail &amp; Outlook (/private)</label>
+              <select id="ac-privdef-sel" class="field"></select>
+              <small class="pw-hint" data-i18n="ac.privdef.h">Defaults to All mailboxes. Pick a specific group, tag, mailbox, or remember last opened.</small>
+            </div>
             <div class="set-foot"><button type="button" class="btn btn-glass btn-sm" data-set-close data-i18n="ac.cancel">Cancel</button><button class="btn btn-primary btn-sm" type="submit" data-i18n="ac.save">Save</button></div>
           </div>
         </form>

@@ -264,11 +264,19 @@ func (s *Server) userRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	}))
 	mux.HandleFunc("PATCH /api/me", signedIn(func(w http.ResponseWriter, r *http.Request, u *store.User) {
-		var in struct{ Name string }
+		var in struct {
+			Name           *string `json:"name"`
+			PrivateDefault *string `json:"private_default"`
+		}
 		if !readJSON(w, r, &in) {
 			return
 		}
-		s.a.Store.UpdateUserName(r.Context(), u.ID, in.Name)
+		if in.Name != nil {
+			s.a.Store.UpdateUserName(r.Context(), u.ID, *in.Name)
+		}
+		if in.PrivateDefault != nil {
+			s.a.Store.UpdateUserPrivateDefault(r.Context(), u.ID, *in.PrivateDefault)
+		}
 		u, _ = s.a.Store.UserByID(r.Context(), u.ID)
 		me(w, u, nil)
 	}))

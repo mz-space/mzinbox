@@ -6,10 +6,13 @@
   const { t, h, icon, store } = MZ;
   const $ = (id) => document.getElementById(id);
   const K = { read: 'mzinbox.read', addr: 'mzinbox.address', recent: 'mzinbox.recent', notify: 'mzinbox.notify', priv: 'mzinbox.private' };
-  // /private is the same page reading a connected mailbox (Gmail, Outlook…)
-  // with an access key instead of a public address.
+  // /private is the same page reading connected mailboxes (Gmail, Outlook,
+  // MZPanel, IMAP) with unified All / Group / Tag / Mailbox views.
   const PRIV = location.pathname === '/private';
-  let curMb = 0, privMbs = [], privAuthed = false;
+  let curMb = 0, privMbs = [], privGroups = [], privTags = [], privAuthed = false, privDefault = 'all';
+  let privScope = { mode: 'all', group: '', tag: '', mbId: 0 };
+  let privFilter = { q: '', unread: false, hasCode: false, kind: '' };
+  let privSearchTimer = 0;
   // signed in on the Inbox page: the account's address history (all devices)
   let signedIn = false, mine = new Map();
   const POLL = 5000;
@@ -34,6 +37,11 @@
       'priv.pick.ph': 'you@gmail.com', 'priv.pick.go': 'Open', 'priv.pick.bad': 'Not a connected mailbox.',
       'priv.none.t': 'No connected mailboxes', 'priv.none.b': 'Connect a Gmail, Outlook, MZPanel or IMAP account in your account first.', 'priv.none.btn': 'Connect a mailbox',
       'priv.signin.t': 'Sign in to read', 'priv.signin.b': 'Read your own Gmail, Outlook, MZPanel and IMAP mailboxes here. Sign in or create a free account.', 'priv.signin.btn': 'Sign in', 'priv.signup.btn': 'Create account',
+      'priv.all': 'All mailboxes', 'priv.ungrouped': 'Ungrouped', 'priv.jump.ph': 'Jump to mailbox (search email, label, group, tag)…',
+      'priv.search.ph': 'Search sender, subject, mailbox, OTP…', 'priv.f.unread': 'Unread', 'priv.f.codes': 'Codes & links',
+      'priv.f.allProv': 'All providers', 'priv.manage': 'Manage', 'priv.default': 'Default view', 'priv.noMatch': 'No matching mailboxes',
+      'priv.emptyFilter': 'No messages match this filter', 'priv.emptyFilter.b': 'Try clearing the search query or filter chips above.',
+      'priv.activeMb': 'Viewing mailbox', 'priv.backAll': 'All mailboxes', 'priv.clear': 'Clear',
     },
   });
 
@@ -61,29 +69,44 @@
     }
     return j;
   };
-  const inboxURL = () => (PRIV ? `/api/me/mailboxes/${curMb}/inbox` : `/api/inbox/${encodeURIComponent(address)}`);
-  const msgURL = (id) => (PRIV ? `/api/me/mailboxes/${curMb}/msg/${id}` : `/api/inbox/${encodeURIComponent(address)}/${id}`);
+  const inboxURL = () => {
+    if (!PRIV) return `/api/inbox/${encodeURIComponent(address)}`;
+    const p = new URLSearchParams();
+    p.set('limit', '120');
+    if (privScope.mode === 'mailbox' && privScope.mbId) p.set('mailbox_id', String(privScope.mbId));
+    if (privScope.mode === 'group' && privScope.group) p.set('group', privScope.group);
+    if (privScope.mode === 'tag' && privScope.tag) p.set('tag', privScope.tag);
+    if (privFilter.q.trim()) p.set('q', privFilter.q.trim());
+    if (privFilter.hasCode) p.set('has_code', '1');
+    if (privFilter.kind) p.set('kind', privFilter.kind);
+    return `/api/me/inbox?${p.toString()}`;
+  };
+  const msgURL = (id, mbId) => {
+    if (!PRIV) return `/api/inbox/${encodeURIComponent(address)}/${id}`;
+    const mb = mbId || current?.mailbox_id || privScope.mbId || curMb;
+    return `/api/me/mailboxes/${mb}/msg/${id}`;
+  };
   const showError = (msg) => { $('error').textContent = msg || ''; $('error').hidden = !msg; };
 
   // The first inbox read starts at once, next to /api/config, for the address
-  // (or connected mailbox) saved from last time; the first poll reuses it.
+  // (or connected mailboxes) saved from last time; the first poll reuses it.
   let early = null;
   const takeEarly = (url) => { const e = early && early.url === url ? early.p : null; early = null; return e; };
   const startEarly = (url) => { const p = api(url); p.catch(() => {}); early = { url, p }; };
   {
-    const a = !PRIV && store.get(K.addr), mb = PRIV && store.get(`${K.priv}.cur`);
+    const a = !PRIV && store.get(K.addr);
     if (a && /^[a-z0-9._+-]{1,64}@[a-z0-9.-]+$/.test(a)) startEarly(`/api/inbox/${encodeURIComponent(a)}`);
-    if (mb && /^\d+$/.test(mb)) { MZ.get('/api/me/mailboxes').catch(() => {}); startEarly(`/api/me/mailboxes/${mb}/inbox`); }
+    if (PRIV) { MZ.get('/api/me/mailboxes').catch(() => {}); }
   }
   // Messages are fetched once and kept while the inbox is open; rows prefetch
   // theirs on hover, focus or touch so opening one is instant.
   const msgs = new Map();
-  const fetchMsg = (id) => {
-    const url = msgURL(id);
+  const fetchMsg = (id, mbId) => {
+    const url = msgURL(id, mbId);
     if (!msgs.has(url)) { const p = api(url); msgs.set(url, p); p.catch(() => msgs.delete(url)); }
     return msgs.get(url);
   };
-  const forgetMsg = (id) => msgs.delete(msgURL(id));
+  const forgetMsg = (id, mbId) => msgs.delete(msgURL(id, mbId));
   const ago = (s) => {
     const d = Math.max(0, Date.now() / 1000 - s);
     if (d < 45) return t('justNow');
@@ -268,9 +291,16 @@
   };
   const render = () => {
     const ul = $('list'); ul.innerHTML = '';
-    $('empty').hidden = messages.length > 0;
-    $('count').textContent = messages.length; $('count').classList.toggle('has', messages.length > 0);
-    for (const m of messages) {
+    const shown = PRIV && privFilter.unread ? messages.filter((m) => !readIds.has(m.id)) : messages;
+    const hasFilter = PRIV && (privFilter.unread || privFilter.hasCode || !!privFilter.q.trim() || !!privFilter.kind);
+    $('empty').hidden = shown.length > 0;
+    if (shown.length === 0) {
+      $('empty').querySelector('h3').textContent = t(hasFilter ? 'priv.emptyFilter' : 'empty.title');
+      $('empty').querySelector('p').textContent = t(hasFilter ? 'priv.emptyFilter.b' : 'empty.body');
+    }
+    $('count').textContent = shown.length; $('count').classList.toggle('has', shown.length > 0);
+    const showDest = PRIV && privScope.mode !== 'mailbox';
+    for (const m of shown) {
       const who = parseFrom(m.from);
       const li = h('li', { class: readIds.has(m.id) ? 'row' : 'row unread', tabindex: '0', 'data-id': m.id });
       if (seen.size && !seen.has(m.id)) li.classList.add('new');
@@ -283,14 +313,24 @@
       if (m.pinned) li.querySelector('.subj').prepend(h('span', { class: 'pinned', 'aria-label': t('pinned'), html: icon('i-pin') }));
       if (m.attachments) li.querySelector('.subj').prepend(h('span', { class: 'att', 'aria-label': t('has.files'), html: icon('i-clip') }));
       li.querySelector('.snip').textContent = m.snippet || '';
+      if (showDest && m.mailbox_email) {
+        const meta = h('div', { class: 'row-meta' });
+        const dest = h('span', { class: 'row-to mono' });
+        dest.textContent = m.mailbox_label ? `${m.mailbox_label} · ${m.mailbox_email}` : m.mailbox_email;
+        meta.append(dest);
+        if (m.mailbox_group) meta.append(h('span', { class: 'row-grp', text: m.mailbox_group }));
+        for (const tg of (m.mailbox_tags || []).slice(0, 2)) meta.append(h('span', { class: 'row-tg', text: `#${tg}` }));
+        li.querySelector('.subj-cell').append(meta);
+      }
       const time = li.querySelector('.time'); time.textContent = ago(m.received_at); time.dateTime = new Date(m.received_at * 1000).toISOString();
       li.querySelector('.row-hints').append(...hintChips(m, false));
-      li.onclick = () => open(m.id);
-      const warm = () => fetchMsg(m.id).catch(() => {});
+      const mbId = m.mailbox_id || curMb;
+      li.onclick = () => open(m.id, mbId);
+      const warm = () => fetchMsg(m.id, mbId).catch(() => {});
       li.addEventListener('pointerenter', warm, { once: true });
       li.addEventListener('focus', warm, { once: true });
       li.addEventListener('touchstart', warm, { once: true, passive: true });
-      li.onkeydown = (e) => { if (e.key === 'Enter' && e.target === li) open(m.id); };
+      li.onkeydown = (e) => { if (e.key === 'Enter' && e.target === li) open(m.id, mbId); };
       ul.append(li);
     }
   };
@@ -316,7 +356,7 @@
       try {
         const j = await (takeEarly(inboxURL()) || api(inboxURL()));
         const fresh = j.messages.filter((m) => seen.size && !seen.has(m.id));
-        if (j.messages[0] && !msgs.has(msgURL(j.messages[0].id))) fetchMsg(j.messages[0].id).catch(() => {}); // the newest is the likely next click
+        if (j.messages[0] && !msgs.has(msgURL(j.messages[0].id, j.messages[0].mailbox_id))) fetchMsg(j.messages[0].id, j.messages[0].mailbox_id).catch(() => {}); // the newest is the likely next click
         messages = j.messages; render();
         if (fresh.length) notifyNew(fresh);
         j.messages.forEach((m) => seen.add(m.id)); if (!seen.size) seen.add('');
@@ -403,12 +443,12 @@
   // Gmail-like tiles: a preview area (image thumbnail or a big type badge),
   // a footer with the badge and name, and on hover the full name, size and a
   // download button. The whole tile downloads; blocked types don't.
-  const renderFiles = (m, id) => {
+  const renderFiles = (m, id, mbId) => {
     const files = m.files || [];
     $('r-attach').hidden = files.length === 0;
     $('r-attach-n').textContent = String(files.length);
     $('r-files').replaceChildren(...files.map((f, i) => {
-      const kind = fileKind(f), badge = badgeOf(f, kind), name = fileLabel(f), url = `${msgURL(id)}/file/${i}`;
+      const kind = fileKind(f), badge = badgeOf(f, kind), name = fileLabel(f), url = `${msgURL(id, mbId)}/file/${i}`;
       const li = h('li', { class: `att-tile k-${kind}${f.blocked ? ' blocked' : ''}` });
       const box = f.blocked
         ? h('div', { class: 'att-link', tabindex: '0', 'aria-label': `${name} · ${t('blockedType')}` })
@@ -433,11 +473,12 @@
       return li;
     }));
   };
-  const open = async (id) => {
+  const open = async (id, mbId) => {
     showError('');
     markRead(id);
     // Show the reader at once with what the list already knows.
     const row = messages.find((x) => x.id === id);
+    const resolvedMb = mbId || row?.mailbox_id || privScope.mbId || curMb;
     const fill = (m) => {
       const who = parseFrom(m.from || m.mail_from);
       $('r-subject').textContent = m.subject || t('noSubject');
@@ -445,7 +486,7 @@
       $('r-name').textContent = who.name; $('r-email').textContent = m.to ? `${who.email} · ${t('to', { a: m.to })}` : who.email;
       $('r-date').textContent = new Date(m.received_at * 1000).toLocaleString(MZ.lang, { dateStyle: 'medium', timeStyle: 'short' });
     };
-    const p = fetchMsg(id);
+    const p = fetchMsg(id, resolvedMb);
     if (row) {
       fill(row);
       $('r-hints').replaceChildren(...hintChips(row, false));
@@ -456,12 +497,13 @@
     }
     try {
       const m = await p;
+      m.mailbox_id = resolvedMb;
       current = m;
       fill(m);
       syncPin();
-      $('raw').href = `${msgURL(id)}/raw`;
+      $('raw').href = `${msgURL(id, resolvedMb)}/raw`;
       $('r-hints').replaceChildren(...hintChips(m, false));
-      renderFiles(m, id);
+      renderFiles(m, id, resolvedMb);
       $('r-text').textContent = m.text || t('noText');
       if (m.html) { $('r-html').srcdoc = frameDoc(m.html); view('html'); watchFrame(); } else { $('r-html').srcdoc = ''; view('text'); }
       $('reader').classList.remove('loading');
@@ -494,22 +536,112 @@
     if (!current) return;
     const on = !current.pinned; showError('');
     try {
-      await api(`${msgURL(current.id)}/pin`, { method: on ? 'PUT' : 'DELETE' });
-      forgetMsg(current.id);
-      current = await fetchMsg(current.id);
+      await api(`${msgURL(current.id, current.mailbox_id)}/pin`, { method: on ? 'PUT' : 'DELETE' });
+      forgetMsg(current.id, current.mailbox_id);
+      current = await fetchMsg(current.id, current.mailbox_id);
       syncPin(); poll(true);
     } catch (e) { if (e.code !== 'locked') showError(e.message); }
   };
 
-  // ── private inbox: the admin (already signed in) reads a connected mailbox
-  const showPicker = (on) => {
-    $('addr-view').hidden = on; $('priv-form').hidden = !on; $('addr-form').hidden = true; $('expiry').hidden = on;
-    $('card-label').textContent = t('priv.pick');
-    if (on) renderPicker();
-    syncFresh();
+  // ── private inbox: unified All / Group / Tag / Mailbox reader ──────────
+  const scopeKey = (sc) => (
+    sc.mode === 'mailbox' ? `mailbox:${sc.mbId}`
+      : sc.mode === 'group' ? `group:${sc.group}`
+        : sc.mode === 'tag' ? `tag:${sc.tag}`
+          : 'all'
+  );
+  const parseScopeKey = (raw) => {
+    const v = String(raw || '').trim();
+    if (!v || v === 'all') return { mode: 'all', group: '', tag: '', mbId: 0 };
+    if (v.startsWith('group:')) {
+      const g = v.slice(6);
+      if (g === '__ungrouped__' || privGroups.some((x) => x.name === g)) return { mode: 'group', group: g, tag: '', mbId: 0 };
+    }
+    if (v.startsWith('tag:')) {
+      const tg = v.slice(4).toLowerCase();
+      if (privTags.some((x) => x.name === tg)) return { mode: 'tag', group: '', tag: tg, mbId: 0 };
+    }
+    if (v.startsWith('mailbox:')) {
+      const id = Number(v.slice(8));
+      if (privMbs.some((m) => m.id === id)) return { mode: 'mailbox', group: '', tag: '', mbId: id };
+    }
+    if (/^\d+$/.test(v) && privMbs.some((m) => m.id === Number(v))) return { mode: 'mailbox', group: '', tag: '', mbId: Number(v) };
+    return { mode: 'all', group: '', tag: '', mbId: 0 };
   };
   const brandMini = (kind) => icon(kind === 'imap' ? 'i-server' : kind === 'mzpanel' ? 'i-cloud' : 'i-mail');
-  const renderPicker = () => {
+  const setPrivScope = (sc) => {
+    privScope = sc;
+    curMb = sc.mode === 'mailbox' ? sc.mbId : 0;
+    store.set(`${K.priv}.last`, scopeKey(sc));
+    const activeMb = sc.mode === 'mailbox' ? privMbs.find((m) => m.id === sc.mbId) : null;
+    address = activeMb ? activeMb.email : '__all__';
+    messages = []; seen = new Set(); unread = 0; syncTitle();
+    $('addr-view').hidden = true;
+    $('addr-form').hidden = true;
+    $('priv-form').hidden = false;
+    $('expiry').hidden = true;
+    $('card-label').classList.remove('center');
+    $('card-label').textContent = sc.mode === 'mailbox' && activeMb
+      ? t('priv.activeMb')
+      : sc.mode === 'group'
+        ? (sc.group === '__ungrouped__' ? t('priv.ungrouped') : sc.group)
+        : sc.mode === 'tag'
+          ? `#${sc.tag}`
+          : t('priv.all');
+    renderPrivCard();
+    renderPrivBar();
+    syncFresh();
+    $('list').innerHTML = ''; $('empty').hidden = true; skeleton();
+    closeReader();
+    poll(true);
+  };
+  const showPicker = (on) => {
+    $('addr-view').hidden = true; $('priv-form').hidden = false; $('addr-form').hidden = true; $('expiry').hidden = true;
+    $('priv-bar').hidden = on || !privAuthed || !privMbs.length;
+    if (on) renderPrivCard();
+    syncFresh();
+  };
+  const renderPrivBar = () => {
+    const bar = $('priv-bar');
+    if (!PRIV || !privAuthed || !privMbs.length) { bar.hidden = true; return; }
+    bar.hidden = false;
+    if (bar.dataset.built === '1') {
+      bar.querySelector('[data-f-unread]')?.classList.toggle('on', privFilter.unread);
+      bar.querySelector('[data-f-codes]')?.classList.toggle('on', privFilter.hasCode);
+      const sel = bar.querySelector('[data-f-kind]');
+      if (sel) sel.value = privFilter.kind;
+      return;
+    }
+    bar.dataset.built = '1';
+    bar.innerHTML = '';
+    const sw = h('div', { class: 'priv-search' });
+    sw.innerHTML = icon('i-search');
+    const qIn = h('input', { type: 'search', class: 'field', placeholder: t('priv.search.ph'), 'aria-label': t('priv.search.ph'), value: privFilter.q });
+    qIn.oninput = () => {
+      privFilter.q = qIn.value;
+      clearTimeout(privSearchTimer);
+      privSearchTimer = setTimeout(() => poll(true), 240);
+    };
+    sw.append(qIn);
+    const chips = h('div', { class: 'priv-fchips' });
+    const unBtn = h('button', { type: 'button', class: `priv-fchip${privFilter.unread ? ' on' : ''}`, 'data-f-unread': '1', text: t('priv.f.unread') });
+    unBtn.onclick = () => { privFilter.unread = !privFilter.unread; unBtn.classList.toggle('on', privFilter.unread); render(); };
+    const cdBtn = h('button', { type: 'button', class: `priv-fchip${privFilter.hasCode ? ' on' : ''}`, 'data-f-codes': '1', html: `${icon('i-key')}<span>${t('priv.f.codes')}</span>` });
+    cdBtn.onclick = () => { privFilter.hasCode = !privFilter.hasCode; cdBtn.classList.toggle('on', privFilter.hasCode); poll(true); };
+    chips.append(unBtn, cdBtn);
+    const kinds = [...new Set(privMbs.map((m) => m.kind))];
+    if (kinds.length > 1) {
+      const sel = h('select', { class: 'field priv-kind-sel', 'data-f-kind': '1', 'aria-label': t('priv.f.allProv') });
+      sel.append(h('option', { value: '', text: t('priv.f.allProv') }));
+      const labels = { gmail: 'Gmail', outlook: 'Outlook', mzpanel: 'MZPanel', imap: 'IMAP' };
+      for (const k of kinds) sel.append(h('option', { value: k, text: labels[k] || k }));
+      sel.value = privFilter.kind;
+      sel.onchange = () => { privFilter.kind = sel.value; poll(true); };
+      chips.append(sel);
+    }
+    bar.append(sw, chips);
+  };
+  const renderPrivCard = () => {
     const box = $('priv-form'); box.innerHTML = '';
     $('card-label').classList.toggle('center', !privAuthed || !privMbs.length);
     const openCard = (ic, title, body, ...btns) => {
@@ -528,63 +660,148 @@
       openCard('i-inbox', t('priv.none.t'), t('priv.none.b'), mk('btn-primary', '/account#mailboxes', 'i-plus', t('priv.none.btn')));
       return;
     }
-    const form = h('form', { class: 'priv-pick-form' });
-    const inp = h('input', { class: 'field mono', placeholder: t('priv.pick.ph'), 'aria-label': 'Email', autocomplete: 'off', spellcheck: 'false' });
-    const go = h('button', { class: 'btn btn-primary', type: 'submit', html: `${icon('i-arrow')}<span>${t('priv.pick.go')}</span>` });
-    form.append(inp, go);
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      const v = inp.value.trim().toLowerCase();
-      const m = privMbs.find((x) => x.email.toLowerCase() === v);
-      if (m) openMailbox(m.id); else showError(t('priv.pick.bad'));
+    const wrap = h('div', { class: 'priv-scope' });
+    // Active single-mailbox banner when scoped to 1 mailbox
+    if (privScope.mode === 'mailbox') {
+      const cur = privMbs.find((m) => m.id === privScope.mbId);
+      if (cur) {
+        const active = h('div', { class: 'priv-cur-mb' });
+        const left = h('div', { class: 'priv-cur-l' });
+        left.append(h('span', { class: 'priv-mb-ic', html: brandMini(cur.kind) }));
+        const info = h('div', { class: 'priv-cur-t' });
+        info.append(h('code', { class: 'mono', text: cur.email }));
+        const sub = h('div', { class: 'priv-cur-meta' });
+        if (cur.label) sub.append(h('span', { text: cur.label }));
+        if (cur.group) sub.append(h('span', { class: 'row-grp', text: cur.group }));
+        for (const tg of (cur.tags || [])) sub.append(h('span', { class: 'row-tg', text: `#${tg}` }));
+        info.append(sub);
+        left.append(info);
+        const right = h('div', { class: 'priv-cur-r' });
+        const cp = h('button', { type: 'button', class: 'tool', html: `${icon('i-copy')}<span>${t('copy') || 'Copy'}</span>` });
+        cp.onclick = async () => { if (await MZ.copy(cur.email)) MZ.flash(cp, `${icon('i-check')}<span>${t('copied')}</span>`); };
+        const backAll = h('button', { type: 'button', class: 'tool', html: `${icon('i-back')}<span>${t('priv.backAll')}</span>` });
+        backAll.onclick = () => setPrivScope({ mode: 'all', group: '', tag: '', mbId: 0 });
+        right.append(cp, backAll);
+        active.append(left, right);
+        wrap.append(active);
+      }
+    }
+    // Row 1: All + Groups pills
+    const tabs = h('div', { class: 'priv-tabs', role: 'tablist' });
+    const addTab = (label, count, active, onClick) => {
+      const b = h('button', { type: 'button', class: `priv-tab${active ? ' on' : ''}`, role: 'tab', 'aria-selected': String(active) });
+      b.append(h('span', { text: label }), h('small', { text: String(count) }));
+      b.onclick = onClick;
+      tabs.append(b);
     };
-    box.append(form);
-    const list = h('div', { class: 'priv-mbs' });
-    for (const m of privMbs) {
-      const b = h('button', { type: 'button', class: 'priv-mb' });
-      b.innerHTML = `<span class="priv-mb-ic">${brandMini(m.kind)}</span><span class="priv-mb-t"><b></b><small></small></span>${icon('i-arrow', 'go')}`;
-      b.querySelector('b').textContent = m.email;
-      const meta = [m.label, m.kind === 'mzpanel' ? (m.server_name ? `MZPanel · ${m.server_name}` : 'MZPanel') : '', `${m.messages} message${m.messages === 1 ? '' : 's'}`].filter(Boolean);
-      b.querySelector('small').textContent = meta.join(' · ');
-      b.onclick = () => openMailbox(m.id);
-      list.append(b);
+    addTab(t('priv.all'), privMbs.length, privScope.mode === 'all', () => setPrivScope({ mode: 'all', group: '', tag: '', mbId: 0 }));
+    for (const g of privGroups) {
+      addTab(g.name, g.count, privScope.mode === 'group' && privScope.group === g.name, () => setPrivScope({ mode: 'group', group: g.name, tag: '', mbId: 0 }));
     }
-    box.append(list);
-  };
-  const openMailbox = async (id) => {
-    showError('');
-    const prev = curMb; curMb = id;
-    try {
-      const url = inboxURL();
-      const j = await (takeEarly(url) || api(url));
-      early = { url, p: Promise.resolve(j) }; // the first poll reuses this read
-      store.set(`${K.priv}.cur`, String(id));
-      showPicker(false); setAddress(j.address);
-      return true;
-    } catch (e) {
-      curMb = prev;
-      showError(e.status === 404 ? t('priv.bad') : e.status === 401 ? t('priv.signin.b') : e.message);
-      if (!address) showPicker(true);
-      return false;
+    const ungroupedN = privMbs.filter((m) => !m.group).length;
+    if (privGroups.length > 0 && ungroupedN > 0) {
+      addTab(t('priv.ungrouped'), ungroupedN, privScope.mode === 'group' && privScope.group === '__ungrouped__', () => setPrivScope({ mode: 'group', group: '__ungrouped__', tag: '', mbId: 0 }));
     }
+    wrap.append(tabs);
+    // Row 2: Tags chips (when any mailbox has tags)
+    if (privTags.length > 0) {
+      const tRow = h('div', { class: 'priv-tags' });
+      for (const tg of privTags) {
+        const on = privScope.mode === 'tag' && privScope.tag === tg.name;
+        const b = h('button', { type: 'button', class: `priv-tag${on ? ' on' : ''}`, 'aria-pressed': String(on) });
+        b.append(h('span', { text: `#${tg.name}` }), h('small', { text: String(tg.count) }));
+        b.onclick = () => setPrivScope(on ? { mode: 'all', group: '', tag: '', mbId: 0 } : { mode: 'tag', group: '', tag: tg.name, mbId: 0 });
+        tRow.append(b);
+      }
+      wrap.append(tRow);
+    }
+    // Row 3: Live searchable mailbox jumper + quick actions
+    const tools = h('div', { class: 'priv-tools' });
+    const jWrap = h('div', { class: 'priv-jump' });
+    jWrap.innerHTML = icon('i-search');
+    const jIn = h('input', { type: 'text', class: 'field', placeholder: t('priv.jump.ph'), autocomplete: 'off', spellcheck: 'false' });
+    const jPop = h('div', { class: 'priv-jump-pop', hidden: true });
+    const fillJump = (q) => {
+      const needle = q.trim().toLowerCase();
+      const hits = privMbs.filter((m) => {
+        if (!needle) return true;
+        return m.email.toLowerCase().includes(needle)
+          || (m.label || '').toLowerCase().includes(needle)
+          || (m.group || '').toLowerCase().includes(needle)
+          || (m.server_name || '').toLowerCase().includes(needle)
+          || (m.tags || []).some((tg) => tg.includes(needle));
+      }).slice(0, 60);
+      jPop.innerHTML = '';
+      if (!hits.length) { jPop.append(h('div', { class: 'empty-note', text: t('priv.noMatch') })); return; }
+      for (const m of hits) {
+        const b = h('button', { type: 'button', class: `priv-jopt${privScope.mode === 'mailbox' && privScope.mbId === m.id ? ' cur' : ''}` });
+        b.innerHTML = `<span class="priv-mb-ic sm">${brandMini(m.kind)}</span><span class="priv-mb-t"><b></b><small></small></span>`;
+        b.querySelector('b').textContent = m.email;
+        const meta = [m.label, m.group, ...(m.tags || []).map((tg) => `#${tg}`), `${m.messages}`].filter(Boolean);
+        b.querySelector('small').textContent = meta.join(' · ');
+        b.onmousedown = (e) => { e.preventDefault(); jPop.hidden = true; jIn.value = ''; setPrivScope({ mode: 'mailbox', group: '', tag: '', mbId: m.id }); };
+        jPop.append(b);
+      }
+    };
+    jIn.onfocus = () => { fillJump(jIn.value); jPop.hidden = false; };
+    jIn.oninput = () => { fillJump(jIn.value); jPop.hidden = false; };
+    jIn.onblur = () => setTimeout(() => { jPop.hidden = true; }, 140);
+    jIn.onkeydown = (e) => {
+      if (e.key === 'Escape') { jPop.hidden = true; jIn.blur(); }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const first = jPop.querySelector('.priv-jopt');
+        if (first) first.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      }
+    };
+    jWrap.append(jIn, jPop);
+    const acts = h('div', { class: 'priv-tool-acts' });
+    const refBtn = h('button', { type: 'button', class: 'tool', html: `${icon('i-refresh')}<span>${t('btn.refresh') || 'Refresh'}</span>` });
+    refBtn.onclick = () => poll(true);
+    const mng = h('a', { class: 'tool', href: '/account#mailboxes', html: `${icon('i-settings')}<span>${t('priv.manage')}</span>` });
+    acts.append(refBtn, mng);
+    tools.append(jWrap, acts);
+    wrap.append(tools);
+    box.append(wrap);
   };
-  // opening /private#<id> (e.g. from the admin) while already on the page
+  // opening /private#<id|group:...|tag:...|all> while already on the page
   window.addEventListener('hashchange', () => {
+    if (!PRIV || !privAuthed || !privMbs.length) return;
     const k = decodeURIComponent(location.hash.slice(1)).trim();
-    if (/^\d+$/.test(k)) { history.replaceState(null, '', location.pathname); openMailbox(Number(k)); }
+    if (!k) return;
+    history.replaceState(null, '', location.pathname);
+    setPrivScope(parseScopeKey(k));
   });
   const privBoot = async () => {
     started = true;
-    const mbs = MZ.get('/api/me/mailboxes'); mbs.catch(() => {}); // in parallel with /api/me
-    privAuthed = !!(await MZ.me()).user;
-    if (privAuthed) { try { privMbs = (await MZ.get('/api/me/mailboxes')).mailboxes || []; } catch { privMbs = []; } }
+    const mbsP = MZ.get('/api/me/mailboxes'); mbsP.catch(() => {});
+    const meRes = await MZ.me();
+    privAuthed = !!meRes.user;
+    privDefault = meRes.user?.private_default || 'all';
+    if (privAuthed) {
+      try {
+        const r = await mbsP;
+        privMbs = r.mailboxes || [];
+        privGroups = r.groups || [];
+        privTags = r.tags || [];
+      } catch { privMbs = []; privGroups = []; privTags = []; }
+    }
     const fromHash = decodeURIComponent(location.hash.slice(1)).trim();
     if (location.hash) history.replaceState(null, '', location.pathname);
-    const saved = store.get(`${K.priv}.cur`);
-    const known = (v) => privMbs.some((m) => String(m.id) === v);
-    if (privAuthed && /^\d+$/.test(fromHash) && known(fromHash)) openMailbox(Number(fromHash));
-    else if (privAuthed && saved && known(saved)) openMailbox(Number(saved));
-    else showPicker(true);
+    if (!privAuthed || !privMbs.length) {
+      showPicker(true);
+      return;
+    }
+    if (fromHash) {
+      setPrivScope(parseScopeKey(fromHash));
+      return;
+    }
+    if (privDefault === 'last') {
+      const saved = store.get(`${K.priv}.last`) || store.get(`${K.priv}.cur`);
+      setPrivScope(parseScopeKey(saved || 'all'));
+      return;
+    }
+    setPrivScope(parseScopeKey(privDefault));
   };
   // privPrep turns the hero into the Gmail & Outlook page before i18n
   // captures its defaults: own headline, decoration and proof points.
@@ -653,7 +870,7 @@
   $('back').onclick = closeReader;
   $('delete').onclick = async () => {
     if (!current) return;
-    try { await api(msgURL(current.id), { method: 'DELETE' }); forgetMsg(current.id); closeReader(); poll(true); }
+    try { await api(msgURL(current.id, current.mailbox_id), { method: 'DELETE' }); forgetMsg(current.id, current.mailbox_id); closeReader(); poll(true); }
     catch (e) { if (e.code !== 'locked') showError(e.message || t('del.failed')); }
   };
   const notifyOn = () => store.get(K.notify) === '1' && 'Notification' in window && Notification.permission === 'granted';
@@ -693,7 +910,7 @@
     $('address').setAttribute('aria-label', t('clickCopy'));
     syncNotify();
   };
-  MZ.onLang(() => { afterConfig(); render(); syncLock(); if (recentPop?.isOpen) renderRecent(); domainDD?.relabel(); });
+  MZ.onLang(() => { afterConfig(); render(); syncLock(); if (PRIV && privAuthed && privMbs.length) { $('priv-bar').dataset.built = ''; renderPrivCard(); renderPrivBar(); } if (recentPop?.isOpen) renderRecent(); domainDD?.relabel(); });
 
   // ── private addresses (signed in): only you can read them ─────────────
   // setMine also remembers which addresses are private, so the lock button
