@@ -188,8 +188,11 @@ dialog.drawer[open] .drawer-in { animation: drawerIn .22s cubic-bezier(.2, .7, .
 .mzp-tag.conn { color: var(--text-dim); }
 .mzp-empty { padding: 10px 12px; }
 
-/* account → mailboxes section */
-.acct-mb { padding: 22px 24px; }
+/* account → mailboxes / tab panels */
+.acct-mb { padding: 22px 24px; display: flex; flex-direction: column; min-height: 360px; contain: layout style; }
+.acct-mb.panel-in { animation: acctPanelIn .18s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes acctPanelIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .acct-mb.panel-in { animation: none; } }
 .mb-sec-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
 .mb-sec-h h2 { font-size: 18px; margin: 0 0 4px; }
 .mb-sec-h .small { margin: 0; }
@@ -201,7 +204,13 @@ dialog.drawer[open] .drawer-in { animation: drawerIn .22s cubic-bezier(.2, .7, .
 .btn-head .brand-ic { width: 15px; height: 15px; }
 .btn-head .ic { width: 15px; height: 15px; }
 .acct-mb .mb-card { background: var(--surface); }
-.acct-mb .empty-note { padding: 18px; text-align: center; color: var(--text-dim); border: 1px dashed var(--line-2); border-radius: 14px; }
+.acct-mb .mb-list, .acct-mb .ad-list { flex: 1; display: flex; flex-direction: column; }
+.acct-mb .mb-list { gap: 14px; }
+.acct-mb .ad-list { gap: 6px; }
+.acct-mb .empty-note, .acct-empty { flex: 1; min-height: 230px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 36px 24px; text-align: center; color: var(--text-dim); font-size: 13.5px; border: 1px dashed var(--line-2); border-radius: 14px; background: rgba(var(--haze), .018); }
+.acct-empty-ic { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; color: var(--text-muted); background: var(--surface-2); border: 1px solid var(--line); }
+.acct-empty-ic .ic { width: 21px; height: 21px; }
+.acct-empty p { margin: 0; max-width: 46ch; line-height: 1.5; }
 @media (max-width: 720px) {
   .mb-grid { grid-template-columns: 1fr; }
   .mb-head { flex-wrap: wrap; }
@@ -219,7 +228,7 @@ dialog.drawer[open] .drawer-in { animation: drawerIn .22s cubic-bezier(.2, .7, .
   .drawer .mb-kind button { padding: 8px 8px; font-size: 12.5px; }
   .mb-res-row { flex-wrap: wrap; }
   .mb-res-act { margin-left: auto; }
-  .acct-mb { padding: 18px 16px; }
+  .acct-mb { padding: 18px 16px; min-height: 300px; }
 }
 
 /* account → addresses & API keys */
@@ -241,8 +250,7 @@ dialog.drawer[open] .drawer-in { animation: drawerIn .22s cubic-bezier(.2, .7, .
 .ky-secret-t { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .ky-secret-t b { font-size: 13.5px; }
 .ky-secret code { font: 600 13.5px/1.4 var(--mono); overflow-wrap: anywhere; color: var(--text); }
-.ky-docs { margin: 12px 0 0; }
-.acct-empty { padding: 16px; text-align: center; color: var(--text-dim); font-size: 13.5px; border: 1px dashed var(--line-2); border-radius: 12px; }
+.ky-docs { margin: 14px 0 0; }
 @media (max-width: 720px) { .ky-form { width: 100%; } .ky-form .field { flex: 1; width: auto; } .ad-row { flex-wrap: wrap; } }
 
 .ol-sep { display: flex; align-items: center; gap: 10px; margin: 16px 0 10px; font-size: 12px; color: var(--muted, #888); }

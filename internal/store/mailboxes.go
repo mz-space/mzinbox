@@ -722,6 +722,29 @@ func (s *Store) MailboxMessageCount(ctx context.Context, id int64) int {
 	return n
 }
 
+// MailboxMessageCountsOf returns stored message counts keyed by mailbox_id for
+// all mailboxes belonging to ownerID in a single SQL query (avoids N+1 queries).
+func (s *Store) MailboxMessageCountsOf(ctx context.Context, ownerID int64) map[int64]int {
+	out := map[int64]int{}
+	rows, err := s.conn().QueryContext(ctx, `SELECT m.mailbox_id, COUNT(*)
+ FROM messages m
+ JOIN mailboxes mb ON mb.id = m.mailbox_id
+ WHERE mb.owner_id = ?
+ GROUP BY m.mailbox_id`, ownerID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var n int
+		if rows.Scan(&id, &n) == nil {
+			out[id] = n
+		}
+	}
+	return out
+}
+
 // MailboxFolderState loads the IMAP UIDValidity and LastUID cursor for a folder.
 func (s *Store) MailboxFolderState(ctx context.Context, mailboxID int64, folder string) (uidValidity, lastUID uint32, err error) {
 	err = s.conn().QueryRowContext(ctx, `SELECT uid_validity, last_uid FROM mailbox_folders WHERE mailbox_id = ? AND folder = ?`,

@@ -120,14 +120,15 @@
 
   // ── subtle pointer-following background glow (fine pointer, motion ok) ─
   if (matchMedia('(pointer: fine) and (prefers-reduced-motion: no-preference)').matches) {
-    let px = 0, py = 0, raf = 0;
+    let px = 0, py = 0, lx = -99, ly = -99, raf = 0;
     addEventListener('pointermove', (e) => {
       px = e.clientX; py = e.clientY;
-      if (raf) return;
+      if (raf || (Math.abs(px - lx) < 4 && Math.abs(py - ly) < 4)) return;
       raf = requestAnimationFrame(() => {
-        raf = 0;
-        root.style.setProperty('--mx', `${px}px`);
-        root.style.setProperty('--my', `${py}px`);
+        raf = 0; lx = px; ly = py;
+        const tEl = document.body || root;
+        tEl.style.setProperty('--mx', `${px}px`);
+        tEl.style.setProperty('--my', `${py}px`);
       });
     }, { passive: true });
   }
@@ -185,11 +186,16 @@
     }
     return 'en';
   };
+  const assetVer = (() => {
+    try { return new URL(document.currentScript?.src || '', location.href).searchParams.get('v') || ''; }
+    catch { return ''; }
+  })();
   let lang = detectLang();
   const loadLang = (code) => {
     if (loadedLangs.has(code)) return Promise.resolve();
     if (!langFetches.has(code)) {
-      langFetches.set(code, fetch(`/i18n/${code}.json`, { credentials: 'same-origin' })
+      const qs = assetVer ? `?v=${encodeURIComponent(assetVer)}` : '';
+      langFetches.set(code, fetch(`/i18n/${code}.json${qs}`, { credentials: 'same-origin' })
         .then((r) => (r.ok ? r.json() : {}))
         .catch(() => ({}))
         .then((map) => { Object.assign((dicts[code] ||= {}), map); loadedLangs.add(code); }));
@@ -625,7 +631,13 @@
     me(); config();
     prefetch.split(/\s+/).filter(Boolean).forEach((p) => get(p).catch(() => {}));
     // data-prefetch-signed: reads that need a session, started only on the hint.
-    if (signedHint()) (document.currentScript.dataset.prefetchSigned || '').split(/\s+/).filter(Boolean).forEach((p) => get(p).catch(() => {}));
+    // On /private (shares index.html), prefetch /api/me/mailboxes instead of /api/me/addresses.
+    if (signedHint()) {
+      const signed = location.pathname === '/private'
+        ? '/api/me/mailboxes'
+        : (document.currentScript.dataset.prefetchSigned || '');
+      signed.split(/\s+/).filter(Boolean).forEach((p) => get(p).catch(() => {}));
+    }
   }
 
   window.MZ = {

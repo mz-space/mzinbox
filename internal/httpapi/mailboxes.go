@@ -34,9 +34,10 @@ func (s *Server) mailboxList(ctx context.Context, owner int64) ([]mailboxView, e
 	if err != nil {
 		return nil, err
 	}
+	counts := s.a.Store.MailboxMessageCountsOf(ctx, owner)
 	out := make([]mailboxView, len(list))
 	for i, m := range list {
-		out[i] = mailboxView{Mailbox: m, Messages: s.a.Store.MailboxMessageCount(ctx, m.ID)}
+		out[i] = mailboxView{Mailbox: m, Messages: counts[m.ID]}
 	}
 	return out, nil
 }

@@ -1002,8 +1002,14 @@
       renderToolbar(r, visible);
       renderBulkBar();
       const box = $('mb-list'); box.innerHTML = '';
-      if (!r.mailboxes.length) { box.append(h('div', { class: 'empty-note', text: 'No mailboxes yet. Paste your accounts to connect the first one.' })); return; }
-      if (!visible.length) { box.append(h('div', { class: 'empty-note', text: 'No mailboxes match the current search or filter.' })); return; }
+      if (!r.mailboxes.length) {
+        box.append(h('div', { class: 'acct-empty' }, h('span', { class: 'acct-empty-ic', html: icon('i-mail') }), h('p', { text: 'No mailboxes yet. Paste your accounts to connect the first one.' })));
+        return;
+      }
+      if (!visible.length) {
+        box.append(h('div', { class: 'acct-empty' }, h('span', { class: 'acct-empty-ic', html: icon('i-search') }), h('p', { text: 'No mailboxes match the current search or filter.' })));
+        return;
+      }
       for (const m of visible) {
         const card = h('div', { class: 'panel mb-card' });
         const head = h('div', { class: 'mb-head' });

@@ -902,10 +902,11 @@ body.private #qr, body.private #edit, body.private #new, body.private .tool-sep 
 .tool.lock-tool.on { color: var(--accent-ink); background: rgba(var(--accent-rgb), .1); }
 .ok-line { margin: 0; padding: 10px 12px; border-radius: 10px; font-size: 13.5px; color: var(--accent-ink); background: rgba(var(--accent-rgb), .1); border: 1px solid rgba(var(--accent-rgb), .25); }
 
-/* ── /account: hero + settings rows ──────────────────────────────────── */
-.acct-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
-.acct-page > section { margin: 0; min-width: 0; }
-.acct-hero { display: flex; align-items: center; gap: 18px; padding: 22px 24px; border-radius: var(--r-xl); margin: 4px 0 0; }
+/* ── /account: hero + top-aligned fixed-gap tabs & panel ─────────────── */
+.acct-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 16px; padding-top: 24px; padding-bottom: 40px; }
+.acct-page + footer.foot { margin-top: 24px; }
+.acct-page > section, .acct-page > nav { margin: 0; min-width: 0; }
+.acct-hero { display: flex; align-items: center; gap: 18px; padding: 22px 24px; border-radius: var(--r-xl); margin: 0; }
 .acct-hero-av { flex: none; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font: 800 26px/1 var(--display, var(--body)); color: var(--accent-ink);
   background: radial-gradient(circle at 35% 30%, rgba(var(--accent-rgb), .35), rgba(var(--accent-rgb), .08) 70%); border: 1px solid rgba(var(--accent-rgb), .4); box-shadow: 0 10px 28px -12px rgba(var(--accent-rgb), .6); }
 .acct-hero-t { flex: 1; min-width: 0; }

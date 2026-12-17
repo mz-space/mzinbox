@@ -7,7 +7,7 @@ RUN go mod download
 COPY . .
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
-ARG VERSION=0.25.0
+ARG VERSION=0.25.1
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/mzinbox ./cmd/mzinbox && mkdir -p /out/data
 
 FROM gcr.io/distroless/static-debian12:nonroot
