@@ -1,12 +1,14 @@
 # MZInbox: static Go binary on distroless (non-root). SMTP inside on 2525
 # (publish host 25 → 2525), HTTP on 8080 (put a TLS proxy in front).
-FROM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 ARG VERSION=0.23.0
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/mzinbox ./cmd/mzinbox && mkdir -p /out/data
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/mzinbox ./cmd/mzinbox && mkdir -p /out/data
 
 FROM gcr.io/distroless/static-debian12:nonroot
 LABEL org.opencontainers.image.title="MZInbox" \

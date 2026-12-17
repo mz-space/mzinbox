@@ -126,6 +126,7 @@ type Syncer struct {
 type syncRun struct {
 	cancel context.CancelFunc
 	wake   chan struct{}
+	done   chan struct{}
 }
 
 // NewSyncer creates a Syncer backed by st and oauth.
@@ -174,8 +175,9 @@ func (sy *Syncer) Start(ctx context.Context) {
 func (sy *Syncer) Restart(id int64) {
 	sy.mu.Lock()
 	defer sy.mu.Unlock()
-	if r := sy.running[id]; r != nil {
-		r.cancel()
+	prev := sy.running[id]
+	if prev != nil {
+		prev.cancel()
 		delete(sy.running, id)
 	}
 	if sy.ctx == nil {
@@ -186,13 +188,23 @@ func (sy *Syncer) Restart(id int64) {
 		return
 	}
 	ctx, cancel := context.WithCancel(sy.ctx)
-	r := &syncRun{cancel: cancel, wake: make(chan struct{}, 1)}
+	r := &syncRun{cancel: cancel, wake: make(chan struct{}, 1), done: make(chan struct{})}
 	sy.running[id] = r
-	if m.Kind == "mzpanel" {
-		go sy.mzpanelLoop(ctx, id, r.wake)
-	} else {
-		go sy.loop(ctx, id, r.wake)
-	}
+	kind := m.Kind
+	go func() {
+		defer close(r.done)
+		if prev != nil {
+			<-prev.done
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if kind == "mzpanel" {
+			sy.mzpanelLoop(ctx, id, r.wake)
+		} else {
+			sy.loop(ctx, id, r.wake)
+		}
+	}()
 }
 
 // StopAll cancels all active mailbox sync sessions (used before swapping the database).
@@ -445,6 +457,9 @@ func (sy *Syncer) fetch(ctx context.Context, c *imapclient.Client, m store.Mailb
 
 // Deliver parses and stores one fetched message under its resolved alias.
 func (sy *Syncer) Deliver(ctx context.Context, m store.Mailbox, raw []byte, at time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	msg := mail.ParseMessage(raw)
 	msg.MailFrom = mail.HeaderAddress(msg.From)
 	msg.MailboxID = m.ID
@@ -453,10 +468,13 @@ func (sy *Syncer) Deliver(ctx context.Context, m store.Mailbox, raw []byte, at t
 	}
 	rcpt := RecipientOf(raw, m.Email)
 	_, _, perInbox := sy.limits()
-	if _, err := sy.store.Save(ctx, rcpt, msg, perInbox); err != nil {
+	// Commit with an uncancellable context so a concurrent Restart cannot leave
+	// a message inserted while aborting before the folder UID cursor is saved.
+	wctx := context.WithoutCancel(ctx)
+	if _, err := sy.store.Save(wctx, rcpt, msg, perInbox); err != nil {
 		return err
 	}
-	sy.store.Bump(ctx, store.StatReceived, 1)
+	sy.store.Bump(wctx, store.StatReceived, 1)
 	via := "imap " + m.Email
 	if m.Kind == "mzpanel" {
 		via = "mzpanel " + m.Email
