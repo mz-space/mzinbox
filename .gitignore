@@ -2,3 +2,4 @@
 /mztemp
 *.db
 *.db-*
+dist/

@@ -167,6 +167,14 @@ CREATE INDEX IF NOT EXISTS address_log_addr ON address_log(address, created_at);
 		_ = db.Close()
 		return nil, err
 	}
+	if err := migrateNotify(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := migrateShares(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS cf_tokens (
   id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, token TEXT NOT NULL, created_at INTEGER NOT NULL)`); err != nil {
 		_ = db.Close()

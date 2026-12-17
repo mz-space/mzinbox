@@ -66,6 +66,25 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 			h(w, r, u)
 		}
 	}
+	mineOrKey := func(h func(http.ResponseWriter, *http.Request, *store.User)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			u := s.sessionUser(r)
+			if u == nil {
+				if k := s.requestKey(r); k != nil && k.OwnerID != 0 {
+					if !s.a.Limit.Allow("key:"+k.ID, k.PerMin, time.Minute) {
+						writeErr(w, 429, "API key rate limit reached ("+strconv.Itoa(k.PerMin)+"/min)")
+						return
+					}
+					u, _ = s.a.Store.UserByID(r.Context(), k.OwnerID)
+				}
+			}
+			if u == nil {
+				writeErr(w, 401, "Sign in or send a personal API key")
+				return
+			}
+			h(w, r, u)
+		}
+	}
 	listFor := func(w http.ResponseWriter, r *http.Request, u *store.User, extra map[string]any) {
 		vs, err := s.mailboxList(r.Context(), u.ID)
 		if err != nil {
@@ -113,7 +132,7 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, 200, out)
 	}
-	mux.HandleFunc("GET /api/me/mailboxes", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) { listFor(w, r, u, nil) }))
+	mux.HandleFunc("GET /api/me/mailboxes", mineOrKey(func(w http.ResponseWriter, r *http.Request, u *store.User) { listFor(w, r, u, nil) }))
 
 	full := func(w http.ResponseWriter) {
 		writeErr(w, 403, "You've reached the number of mailboxes your account can connect ("+strconv.Itoa(s.a.S().MailboxesPerUser)+")")
@@ -850,7 +869,7 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 		}
 		listFor(w, r, u, nil)
 	}))
-	mux.HandleFunc("GET /api/me/inbox", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+	mux.HandleFunc("GET /api/me/inbox", mineOrKey(func(w http.ResponseWriter, r *http.Request, u *store.User) {
 		q := r.URL.Query()
 		mbID, _ := strconv.ParseInt(q.Get("mailbox_id"), 10, 64)
 		if mbID > 0 {
@@ -884,6 +903,77 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 			"total_mailboxes": s.a.Store.MailboxCount(r.Context(), u.ID),
 		})
 	}))
+	mux.HandleFunc("GET /api/me/inbox/wait", mineOrKey(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		q := r.URL.Query()
+		mbID, _ := strconv.ParseInt(q.Get("mailbox_id"), 10, 64)
+		if mbID > 0 {
+			if _, err := s.a.Store.MailboxOf(r.Context(), u.ID, mbID); err != nil {
+				writeErr(w, 404, "No such mailbox")
+				return
+			}
+		}
+		sec, _ := strconv.Atoi(q.Get("timeout"))
+		if sec <= 0 {
+			sec = 20
+		}
+		if sec > 30 {
+			sec = 30
+		}
+		since, _ := strconv.ParseInt(q.Get("since"), 10, 64)
+		afterID := strings.TrimSpace(q.Get("after_id"))
+		f := store.UnifiedInboxFilter{
+			MailboxID: mbID,
+			Group:     q.Get("group"),
+			Tag:       q.Get("tag"),
+			Kind:      q.Get("kind"),
+			Query:     q.Get("q"),
+			HasCode:   q.Get("has_code") == "1" || q.Get("has_code") == "true",
+			Limit:     30,
+		}
+		filter := func() ([]store.UnifiedSummary, error) {
+			list, err := s.a.Store.UnifiedInbox(r.Context(), u.ID, f)
+			if err != nil {
+				return nil, err
+			}
+			rt := s.a.S().Retention()
+			out := []store.UnifiedSummary{}
+			for i := range list {
+				m := list[i]
+				if afterID != "" && m.ID == afterID {
+					break
+				}
+				if since > 0 && m.ReceivedAt <= since {
+					continue
+				}
+				m.ExpiresAt = rt.ExpiresAt(&m.Summary, i+1)
+				out = append(out, m)
+			}
+			return out, nil
+		}
+		ch, unsub := s.a.Wait.Subscribe(fmt.Sprintf("owner:%d", u.ID))
+		defer unsub()
+		timer := time.NewTimer(time.Duration(sec) * time.Second)
+		defer timer.Stop()
+		for {
+			msgs, err := filter()
+			if err != nil {
+				writeErr(w, 500, "Couldn't read your mailboxes")
+				return
+			}
+			if len(msgs) > 0 {
+				writeJSON(w, 200, map[string]any{"messages": msgs, "timeout": false})
+				return
+			}
+			select {
+			case <-r.Context().Done():
+				return
+			case <-timer.C:
+				writeJSON(w, 200, map[string]any{"messages": []store.UnifiedSummary{}, "timeout": true})
+				return
+			case <-ch:
+			}
+		}
+	}))
 	mux.HandleFunc("DELETE /api/me/mailboxes/{id}", owned(func(w http.ResponseWriter, r *http.Request, u *store.User, m store.Mailbox) {
 		if err := s.a.Store.DeleteMailbox(r.Context(), m.ID); err != nil {
 			writeErr(w, 500, "Couldn't remove the mailbox")
@@ -907,8 +997,18 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 			next(w, r, store.PrivateBox(id, ""))
 		})
 	}
-	mux.HandleFunc("GET /api/me/mailboxes/{mb}/inbox", read(s.inbox))
-	mux.HandleFunc("GET /api/me/mailboxes/{mb}/msg/{id}", read(s.message))
+	readOrKey := func(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+		return mineOrKey(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+			id, _ := strconv.ParseInt(r.PathValue("mb"), 10, 64)
+			if _, err := s.a.Store.MailboxOf(r.Context(), u.ID, id); err != nil {
+				writeErr(w, 404, "No such mailbox")
+				return
+			}
+			next(w, r, store.PrivateBox(id, ""))
+		})
+	}
+	mux.HandleFunc("GET /api/me/mailboxes/{mb}/inbox", readOrKey(s.inbox))
+	mux.HandleFunc("GET /api/me/mailboxes/{mb}/msg/{id}", readOrKey(s.message))
 	mux.HandleFunc("GET /api/me/mailboxes/{mb}/msg/{id}/raw", read(s.raw))
 	mux.HandleFunc("GET /api/me/mailboxes/{mb}/msg/{id}/file/{n}", read(s.file))
 	mux.HandleFunc("DELETE /api/me/mailboxes/{mb}/msg/{id}", read(s.remove))

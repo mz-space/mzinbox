@@ -121,6 +121,14 @@ type Syncer struct {
 	running     map[int64]*syncRun
 	ctx         context.Context
 	mzpanelPoll time.Duration
+	onDeliver   func(m store.Mailbox, rcpt, msgID string, msg *store.Message)
+}
+
+// SetOnDeliver registers an optional callback invoked after a synced message is persisted.
+func (sy *Syncer) SetOnDeliver(fn func(m store.Mailbox, rcpt, msgID string, msg *store.Message)) {
+	sy.mu.Lock()
+	sy.onDeliver = fn
+	sy.mu.Unlock()
 }
 
 type syncRun struct {
@@ -471,10 +479,17 @@ func (sy *Syncer) Deliver(ctx context.Context, m store.Mailbox, raw []byte, at t
 	// Commit with an uncancellable context so a concurrent Restart cannot leave
 	// a message inserted while aborting before the folder UID cursor is saved.
 	wctx := context.WithoutCancel(ctx)
-	if _, err := sy.store.Save(wctx, rcpt, msg, perInbox); err != nil {
+	msgID, err := sy.store.Save(wctx, rcpt, msg, perInbox)
+	if err != nil {
 		return err
 	}
 	sy.store.Bump(wctx, store.StatReceived, 1)
+	sy.mu.Lock()
+	cb := sy.onDeliver
+	sy.mu.Unlock()
+	if cb != nil {
+		cb(m, rcpt, msgID, msg)
+	}
 	via := "imap " + m.Email
 	if m.Kind == "mzpanel" {
 		via = "mzpanel " + m.Email

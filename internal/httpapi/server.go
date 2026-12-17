@@ -53,6 +53,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/address", s.newAddress)
 	mux.HandleFunc("GET /api/suggest", s.suggest)
 	mux.HandleFunc("GET /api/inbox/{address}", s.read(s.inbox))
+	mux.HandleFunc("GET /api/inbox/{address}/wait", s.read(s.waitInbox))
 	mux.HandleFunc("GET /api/inbox/{address}/qr.svg", s.read(s.qr))
 	mux.HandleFunc("GET /api/inbox/{address}/{id}", s.read(s.message))
 	mux.HandleFunc("GET /api/inbox/{address}/{id}/raw", s.read(s.raw))
@@ -61,6 +62,8 @@ func (s *Server) Handler() http.Handler {
 	s.userRoutes(mux)
 	s.mailboxRoutes(mux)
 	s.accountAPIRoutes(mux)
+	s.notifyRoutes(mux)
+	s.shareRoutes(mux)
 	mux.HandleFunc("POST /api/ingest", s.ingest)
 	mux.HandleFunc("PUT /api/inbox/{address}/{id}/pin", s.read(s.pin(true)))
 	mux.HandleFunc("DELETE /api/inbox/{address}/{id}/pin", s.read(s.pin(false)))
@@ -153,7 +156,7 @@ func mailParse(a string) (string, error) {
 // staticHandler serves the embedded UI with content-hashed asset query strings.
 func staticHandler(static fs.FS) http.Handler {
 	h := sha256.New()
-	assets := []string{"ui.js", "app.js", "app.css", "developers.js", "admin.js", "admin.css", "auth.js", "mailboxes.js", "mailboxes.css"}
+	assets := []string{"ui.js", "app.js", "app.css", "developers.js", "admin.js", "admin.css", "auth.js", "mailboxes.js", "mailboxes.css", "extras.js", "share.js"}
 	for _, f := range assets {
 		b, _ := fs.ReadFile(static, f)
 		h.Write(b)
@@ -179,8 +182,16 @@ func staticHandler(static fs.FS) http.Handler {
 		"/developers": stamp("developers.html"), "/admin": stamp("admin.html"),
 		"/private": stamp("index.html"), "/login": stamp("login.html"), "/account": stamp("account.html"),
 	}
+	sharePage := stamp("share.html")
 	files := http.FileServer(http.FS(static))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/s/") && len(r.URL.Path) > 3 {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+			_, _ = w.Write(sharePage)
+			return
+		}
 		if page, ok := pages[r.URL.Path]; ok {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache, no-transform")
@@ -190,7 +201,7 @@ func staticHandler(static fs.FS) http.Handler {
 			_, _ = w.Write(page)
 			return
 		}
-		if r.URL.Path == "/admin.html" || r.URL.Path == "/developers.html" || r.URL.Path == "/login.html" || r.URL.Path == "/account.html" {
+		if r.URL.Path == "/admin.html" || r.URL.Path == "/developers.html" || r.URL.Path == "/login.html" || r.URL.Path == "/account.html" || r.URL.Path == "/share.html" {
 			http.NotFound(w, r)
 			return
 		}

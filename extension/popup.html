@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MZInbox</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="head">
+    <a class="brand" id="brand-link" href="#" target="_blank" rel="noopener">
+      <img src="icons/icon-48.png" alt="MZInbox" />
+      <div class="brand-t">
+        <b id="brand-name">MZInbox</b>
+        <small id="server-host">Configure server…</small>
+      </div>
+    </a>
+    <div class="head-acts">
+      <button type="button" class="icon-btn" id="btn-theme" title="Toggle theme" aria-label="Toggle theme">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+      <button type="button" class="icon-btn" id="btn-open-web" title="Open MZInbox web" aria-label="Open web">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button type="button" class="tab active" data-tab="temp" role="tab" aria-selected="true">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+      <span>Temp Mail</span>
+    </button>
+    <button type="button" class="tab" data-tab="private" role="tab" aria-selected="false">
+      <svg class="ic" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      <span>Private Hub</span>
+    </button>
+    <button type="button" class="tab" data-tab="settings" role="tab" aria-selected="false">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
+      <span>Settings</span>
+    </button>
+  </nav>
+
+  <main class="main">
+    <div id="global-err" class="status err" hidden></div>
+
+    <!-- Tab 1: Temp Mail -->
+    <section class="panel-view" data-panel="temp">
+      <div class="glass ring">
+        <div class="addr-top">
+          <span class="live-pill"><span class="dot"></span><span id="temp-live-txt">Ready</span></span>
+          <select id="temp-domain" class="field" style="width:auto;height:26px;font-size:11.5px;padding:0 8px" aria-label="Domain"></select>
+        </div>
+        <div class="addr-box">
+          <span id="temp-addr" class="addr-val">Loading…</span>
+        </div>
+        <div class="addr-acts">
+          <button type="button" class="btn btn-primary" id="btn-copy">
+            <svg class="ic" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            <span>Copy</span>
+          </button>
+          <button type="button" class="btn btn-glass" id="btn-fill">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>
+            <span>Fill page</span>
+          </button>
+          <button type="button" class="btn btn-glass" id="btn-new">
+            <svg class="ic" viewBox="0 0 24 24"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.97a4 4 0 0 0 3.3-1.7l5.45-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.97a4 4 0 0 1 3.3 1.7l.84 1.32"/></svg>
+            <span>New</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sec-bar">
+        <b id="temp-count">Inbox</b>
+        <button type="button" class="btn btn-glass btn-sm" id="btn-refresh">Refresh</button>
+      </div>
+      <div id="temp-list" class="list"></div>
+      <div id="temp-detail" class="glass" hidden></div>
+    </section>
+
+    <!-- Tab 2: Private Hub (requires Personal API Key) -->
+    <section class="panel-view" data-panel="private" hidden>
+      <div id="hub-locked" class="empty" hidden>
+        <p>Add your <b>Personal API key</b> (from Account → API keys) in Settings to view your connected Gmail, Outlook, MZPanel &amp; IMAP mailboxes right here.</p>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-go-settings">Open Settings</button>
+      </div>
+      <div id="hub-wrap" class="panel-view" hidden>
+        <div class="hub-bar">
+          <input id="hub-q" class="field" type="search" placeholder="Search sender, subject, OTP…" />
+          <select id="hub-group" class="field" style="width:118px;flex:none"><option value="">All groups</option></select>
+          <button type="button" class="btn btn-glass btn-sm" id="btn-hub-ref">↻</button>
+        </div>
+        <div id="hub-list" class="list"></div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Settings -->
+    <section class="panel-view" data-panel="settings" hidden>
+      <form id="set-form" class="glass">
+        <label class="fld">
+          <span>MZInbox server URL</span>
+          <input id="set-url" class="field mono" type="url" placeholder="https://mail.zmebase.com" required />
+        </label>
+        <label class="fld">
+          <span>Personal API key <small class="muted">(optional · enables Private Hub)</small></span>
+          <input id="set-key" class="field mono" type="password" placeholder="mzi_…" autocomplete="off" />
+        </label>
+        <label class="check-row">
+          <span>Show inline autofill button on email inputs</span>
+          <input id="set-inline" type="checkbox" checked />
+        </label>
+        <label class="check-row">
+          <span>Desktop notification &amp; floating pill when OTP arrives</span>
+          <input id="set-notif" type="checkbox" checked />
+        </label>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button type="submit" class="btn btn-primary" style="flex:1">Test &amp; Save</button>
+        </div>
+        <div id="set-msg" class="status" style="margin-top:9px" hidden></div>
+      </form>
+      <div class="glass small muted">
+        Tip: Right-click any email or OTP field on a web page to fill a fresh temp address or paste your latest OTP code.
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>MZInbox Extension</span>
+    <span>By <a href="https://github.com/mz-space/mzinbox" target="_blank" rel="noopener">MZ Space</a> · <a href="https://mzpanel.com" target="_blank" rel="noopener">MZPanel</a></span>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>

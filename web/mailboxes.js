@@ -435,6 +435,8 @@
         const acts = h('div', { class: 'org-row-acts' });
         const openB = iconBtn('i-inbox', 'Open group in reader');
         openB.onclick = () => window.open(`/private#group:${encodeURIComponent(g.name)}`, '_blank', 'noopener');
+        const shB = iconBtn('i-share', 'Share group (read-only link)');
+        shB.onclick = () => { $('org-drawer')?.close(); window.MZOpenShare?.('group', g.name, `Group: ${g.name}`); };
         const edB = iconBtn('i-edit', 'Edit group');
         edB.onclick = () => { orgEditGroup = g; renderOrgDrawer(); };
         const delB = iconBtn('i-trash', 'Delete group', 'danger');
@@ -444,7 +446,7 @@
           try { renderMailboxes(await api(`/mailboxes/groups/${encodeURIComponent(g.name)}`, { method: 'DELETE' })); renderOrgDrawer(); }
           catch (err) { msg($('org-err'), err.message); }
         };
-        acts.append(openB, edB, delB);
+        acts.append(openB, shB, edB, delB);
         row.append(m, acts);
         gList.append(row);
       }
@@ -995,8 +997,8 @@
       const gCount = (r.groups || []).length;
       const gNote = gCount ? ` · ${gCount} group${gCount === 1 ? '' : 's'}` : '';
       $('mb-sum').textContent = r.mailboxes.length
-        ? `${r.mailboxes.length} connected${gNote}${room} · only you can read them.`
-        : 'Your own Gmail, Outlook, MZPanel or IMAP accounts, read privately. Only you can read them.';
+        ? `${r.mailboxes.length} connected${gNote}${room} · private.`
+        : 'Gmail, Outlook, MZPanel & IMAP — read privately.';
       $('ms-redirect').replaceChildren(copyVal(r.outlook.redirect_uri));
       const visible = filteredMailboxes(r.mailboxes);
       renderToolbar(r, visible);
@@ -1069,7 +1071,9 @@
         };
         const view = iconBtn('i-inbox', 'Open inbox (reader)');
         view.onclick = () => window.open(`/private#${m.id}`, '_blank', 'noopener');
-        const acts = h('div', { class: 'mb-acts' }); acts.append(view, pause, sync, del); head.append(acts);
+        const shareB = iconBtn('i-share', 'Share read-only link');
+        shareB.onclick = () => window.MZOpenShare?.('mailbox', String(m.id), m.label || m.email);
+        const acts = h('div', { class: 'mb-acts' }); acts.append(view, shareB, pause, sync, del); head.append(acts);
         card.append(head);
 
         if (editingId === m.id) {

@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"mzinbox/internal/config"
 	"mzinbox/internal/mail"
 	"mzinbox/internal/mailbox"
+	"mzinbox/internal/notify"
 	"mzinbox/internal/ratelimit"
 	"mzinbox/internal/store"
 )
@@ -180,6 +182,8 @@ type App struct {
 	OAuth      *mailbox.OAuth
 	Sync       *mailbox.Syncer
 	Backup     *backup.Manager
+	Notify     *notify.Dispatcher
+	Wait       *WaitBroker
 	settings   atomic.Pointer[Settings]
 	domains    atomic.Pointer[[]store.Domain]
 	keys       keyCache
@@ -229,14 +233,29 @@ func (a *App) EndSMTPProbe(token string) bool {
 // New loads or seeds settings, domains, and admin authentication state.
 func New(ctx context.Context, cfg config.Config, st *store.Store) (*App, error) {
 	a := &App{
-		Cfg:   cfg,
-		Store: st,
-		Limit: ratelimit.New(),
-		OAuth: mailbox.NewOAuth(cfg, st),
+		Cfg:    cfg,
+		Store:  st,
+		Limit:  ratelimit.New(),
+		OAuth:  mailbox.NewOAuth(cfg, st),
+		Notify: notify.NewDispatcher(ctx, st),
+		Wait:   newWaitBroker(),
 	}
 	a.Sync = mailbox.NewSyncer(st, a.OAuth, func() (int, int, int) {
 		s := a.S()
 		return s.TTLMinutes, s.MaxSizeMB, s.PerInbox
+	})
+	a.Sync.SetOnDeliver(func(m store.Mailbox, rcpt, msgID string, msg *store.Message) {
+		a.Wait.Publish(fmt.Sprintf("owner:%d", m.OwnerID))
+		at := msg.ReceivedAtOverride
+		if at == 0 {
+			at = time.Now().Unix()
+		}
+		a.Notify.Dispatch(notify.Event{
+			OwnerID: m.OwnerID, MailboxID: m.ID, MailboxEmail: m.Email, MailboxLabel: m.Label,
+			Group: m.Group, Tags: m.Tags, Address: rcpt, MessageID: msgID,
+			From: msg.From, Subject: msg.Subject, Snippet: msg.Snippet,
+			Code: msg.Code, Link: msg.Link, ReceivedAt: at, Brand: a.S().Brand,
+		})
 	})
 	a.Sync.SetMZPanelPoll(cfg.MZPanelPollInterval)
 	a.Backup = backup.NewManager(st, cfg.Hostname, backup.Hooks{
@@ -409,10 +428,20 @@ func (a *App) Deliver(ctx context.Context, from string, rcpts []string, raw []by
 		a.Store.Bump(ctx, store.StatRejected, 1)
 		return ErrSender
 	}
+	now := time.Now().Unix()
 	for _, rc := range rcpts {
-		if _, err := a.Store.Save(ctx, rc, m, set.PerInbox); err != nil {
+		msgID, err := a.Store.Save(ctx, rc, m, set.PerInbox)
+		if err != nil {
 			slog.Error("store", "err", err)
 			return err
+		}
+		a.Wait.Publish("addr:" + strings.ToLower(rc))
+		if ownerID := a.Store.PrivateOwner(ctx, rc); ownerID != 0 {
+			a.Notify.Dispatch(notify.Event{
+				OwnerID: ownerID, MailboxID: 0, Address: rc, MessageID: msgID,
+				From: m.From, Subject: m.Subject, Snippet: m.Snippet,
+				Code: m.Code, Link: m.Link, ReceivedAt: now, Brand: set.Brand,
+			})
 		}
 	}
 	a.Store.Bump(ctx, store.StatReceived, len(rcpts))

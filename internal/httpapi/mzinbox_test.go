@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -498,10 +499,13 @@ func TestSettingsMigrationV2(t *testing.T) {
 }
 
 func TestCloudflareRouting(t *testing.T) {
+	var mu sync.Mutex
 	var calls []string
 	var workerURL, workerKey string
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		calls = append(calls, r.Method+" "+r.URL.Path)
+		mu.Unlock()
 		ok := func(res string) { fmt.Fprintf(w, `{"success":true,"errors":[],"result":%s}`, res) }
 		switch {
 		case r.Method == "GET" && r.URL.Path == "/zones" && r.Header.Get("Authorization") == "Bearer bad":

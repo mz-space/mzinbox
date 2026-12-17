@@ -239,7 +239,7 @@ dialog.dlg[open] .dlg-in { animation: dlgIn .18s cubic-bezier(.2, .7, .2, 1); }
 
 /* ── segmented tabs ───────────────────────────────────────────────────── */
 .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); }
-.seg button { border: 0; background: transparent; color: var(--text-muted); font: 600 13px/1 var(--body); padding: 8px 13px; border-radius: 8px; cursor: pointer; transition: .15s; }
+.seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; color: var(--text-muted); font: 600 13px/1 var(--body); padding: 8px 13px; border-radius: 8px; cursor: pointer; transition: .15s; white-space: nowrap; }
 .seg button:hover { color: var(--text); }
 .seg button.on { background: var(--solid); color: var(--accent-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .2), 0 0 0 1px rgba(var(--accent-rgb), .28); }
 :root[data-theme="light"] .seg button.on { box-shadow: 0 1px 3px rgba(15, 23, 42, .1), 0 0 0 1px rgba(var(--accent-rgb), .32); }

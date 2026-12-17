@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#06090d" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Shared inbox — MZInbox</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/hanken-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/app.css" />
+  <link rel="stylesheet" href="/mailboxes.css" />
+  <script src="/ui.js"></script>
+  <script src="/share.js" defer></script>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="/"><img class="logo" data-logo src="/favicon.svg" alt="" width="34" height="34" /><span data-brand>MZInbox</span></a>
+      <div class="nav-right">
+        <span class="sh-badge" id="sh-mode-badge" hidden></span>
+        <button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="Toggle light / dark theme">
+          <svg class="ic i-moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="ic i-sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page">
+    <main class="wrap acct-page sh-page" id="sh-main">
+      <section class="glass ring sh-hero" id="sh-hero" hidden>
+        <div class="sh-hero-ic"><svg class="ic lg"><use href="#i-lock"/></svg></div>
+        <div class="sh-hero-t">
+          <div class="sh-meta-top">
+            <span class="eyebrow"><span class="dot"></span><span id="sh-scope-tag">Read-only share</span></span>
+            <span class="small muted" id="sh-expiry"></span>
+            <span class="small muted" id="sh-views"></span>
+          </div>
+          <h1 id="sh-title">Shared inbox</h1>
+        </div>
+        <div class="sh-hero-acts">
+          <button type="button" class="btn btn-glass btn-sm" id="sh-refresh"><svg class="ic"><use href="#i-refresh"/></svg><span>Refresh</span></button>
+        </div>
+      </section>
+
+      <section class="glass panel acct-mb" id="sh-panel" hidden>
+        <div id="sh-list" class="sh-list"></div>
+      </section>
+
+      <section class="glass panel acct-mb sh-gone" id="sh-err-card" hidden>
+        <div class="acct-empty">
+          <span class="acct-empty-ic"><svg class="ic"><use href="#i-alert"/></svg></span>
+          <h2 id="sh-err-title">Link unavailable</h2>
+          <p id="sh-err-msg">This share link has expired, reached its view limit, or been revoked.</p>
+          <a class="btn btn-glass btn-sm" href="/">Open MZInbox</a>
+        </div>
+      </section>
+    </main>
+
+    <dialog class="dlg drawer" id="sh-msg-dlg" aria-labelledby="sh-msg-subj">
+      <div class="dlg-in drawer-in">
+        <button type="button" class="icon-btn plain dlg-x" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+        <div class="drawer-head">
+          <div class="drawer-head-t">
+            <h3 id="sh-msg-subj">Message</h3>
+            <p class="small drawer-sub" id="sh-msg-meta"></p>
+          </div>
+        </div>
+        <div class="drawer-body">
+          <div id="sh-msg-extract" class="sh-msg-extract" hidden></div>
+          <iframe id="sh-msg-html" class="sh-msg-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" hidden></iframe>
+          <pre id="sh-msg-text" class="sh-msg-text" hidden></pre>
+        </div>
+        <div class="drawer-foot">
+          <button type="button" class="btn btn-primary" data-close>Close</button>
+        </div>
+      </div>
+    </dialog>
+
+    <footer class="foot">
+      <div class="wrap foot-in">
+        <a class="brand" href="/"><img class="logo" data-logo src="/favicon.svg" alt="" width="28" height="28" /><span data-brand>MZInbox</span></a>
+        <p class="foot-copy">© <span data-year></span> <span data-brand>MZInbox</span> · Read-only temporary share</p>
+        <p class="foot-credit">Developed by <a href="https://github.com/mz-space" target="_blank" rel="noopener">MZ Space</a> · Also by us: <a href="https://mzpanel.com" target="_blank" rel="noopener">MZPanel</a></p>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

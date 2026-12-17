@@ -184,6 +184,73 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request, addr string) {
 	writeJSON(w, 200, map[string]any{"address": s.displayAddress(r.Context(), addr), "messages": list, "ttl_seconds": s.a.S().TTLMinutes * 60})
 }
 
+// waitInbox long-polls for a new message on addr (woken instantly by WaitBroker).
+// Query params: timeout (1..30s, default 20), since (unix sec), after_id, has_code=1.
+func (s *Server) waitInbox(w http.ResponseWriter, r *http.Request, addr string) {
+	q := r.URL.Query()
+	sec, _ := strconv.Atoi(q.Get("timeout"))
+	if sec <= 0 {
+		sec = 20
+	}
+	if sec > 30 {
+		sec = 30
+	}
+	since, _ := strconv.ParseInt(q.Get("since"), 10, 64)
+	afterID := strings.TrimSpace(q.Get("after_id"))
+	hasCode := q.Get("has_code") == "1" || q.Get("has_code") == "true"
+
+	filter := func() ([]store.Summary, error) {
+		list, err := s.a.Store.Inbox(r.Context(), addr)
+		if err != nil {
+			return nil, err
+		}
+		rt := s.a.S().Retention()
+		out := []store.Summary{}
+		for i := range list {
+			m := list[i]
+			if afterID != "" && m.ID == afterID {
+				break
+			}
+			if since > 0 && m.ReceivedAt <= since {
+				continue
+			}
+			if hasCode && m.Code == "" && m.Link == "" {
+				continue
+			}
+			m.ExpiresAt = rt.ExpiresAt(&m, i+1)
+			out = append(out, m)
+		}
+		return out, nil
+	}
+
+	// Subscribe BEFORE first check so no concurrent delivery can be missed.
+	ch, unsub := s.a.Wait.Subscribe("addr:" + strings.ToLower(addr))
+	defer unsub()
+
+	timer := time.NewTimer(time.Duration(sec) * time.Second)
+	defer timer.Stop()
+
+	for {
+		msgs, err := filter()
+		if err != nil {
+			writeErr(w, 500, "Couldn't read the inbox")
+			return
+		}
+		if len(msgs) > 0 {
+			writeJSON(w, 200, map[string]any{"address": s.displayAddress(r.Context(), addr), "messages": msgs, "timeout": false})
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-timer.C:
+			writeJSON(w, 200, map[string]any{"address": s.displayAddress(r.Context(), addr), "messages": []store.Summary{}, "timeout": true})
+			return
+		case <-ch:
+		}
+	}
+}
+
 func (s *Server) get(w http.ResponseWriter, r *http.Request, addr string) *store.Message {
 	m, err := s.a.Store.Get(r.Context(), addr, r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
