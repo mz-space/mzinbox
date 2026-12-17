@@ -402,5 +402,10 @@
   "ac.privdef.last": "Recordar último abierto",
   "ac.privdef.grp": "Grupo: {g}",
   "ac.privdef.tag": "Etiqueta: #{t}",
-  "ac.privdef.mb": "Buzón: {e}"
+  "ac.privdef.mb": "Buzón: {e}",
+  "mb.org": "Grupos y etiquetas",
+  "mb.org.title": "Grupos y etiquetas",
+  "mb.org.sub": "Organiza tus buzones con iconos, colores y etiquetas personalizados.",
+  "mb.org.groups": "Grupos",
+  "mb.org.tags": "Etiquetas"
 }

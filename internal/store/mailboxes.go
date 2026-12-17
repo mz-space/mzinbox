@@ -94,7 +94,20 @@ CREATE TABLE IF NOT EXISTS mzpanel_tokens (
   token TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  UNIQUE (owner_id, base_url));`); err != nil {
+  UNIQUE (owner_id, base_url));
+CREATE TABLE IF NOT EXISTS mailbox_groups (
+  owner_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT '#10b981',
+  icon TEXT NOT NULL DEFAULT 'folder',
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, name));
+CREATE TABLE IF NOT EXISTS mailbox_tags (
+  owner_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT '#6366f1',
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, name));`); err != nil {
 		return err
 	}
 	_, _ = db.Exec(`UPDATE mailboxes SET auth = 'oauth' WHERE kind = 'outlook' AND auth = 'password'`)
@@ -317,14 +330,200 @@ func (s *Store) UpdateMailboxTags(ctx context.Context, id int64, tags []string) 
 	_, _ = s.conn().ExecContext(ctx, `UPDATE mailboxes SET tags = ? WHERE id = ?`, encodeTags(tags), id)
 }
 
-// RenameMailboxGroup renames (or clears, when to is empty) a group across owner's mailboxes.
+// MailboxGroupMeta stores visual metadata (color, icon) for a user's mailbox group.
+type MailboxGroupMeta struct {
+	Name  string `json:"name"`
+	Color string `json:"color"`
+	Icon  string `json:"icon"`
+	Count int    `json:"count"`
+}
+
+// MailboxTagMeta stores visual metadata (color) for a user's mailbox tag.
+type MailboxTagMeta struct {
+	Name  string `json:"name"`
+	Color string `json:"color"`
+	Count int    `json:"count"`
+}
+
+var allowedGroupIcons = map[string]bool{
+	"folder": true, "briefcase": true, "megaphone": true, "users": true,
+	"shield": true, "globe": true, "star": true, "zap": true,
+	"code": true, "shopping": true, "heart": true, "layers": true,
+	"server": true, "cloud": true, "mail": true, "sparkles": true,
+}
+
+// NormalizeColor validates a #rrggbb hex color or returns fallback.
+func NormalizeColor(c, fallback string) string {
+	c = strings.TrimSpace(c)
+	if len(c) == 7 && c[0] == '#' {
+		ok := true
+		for _, r := range c[1:] {
+			if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return strings.ToLower(c)
+		}
+	}
+	return fallback
+}
+
+// NormalizeGroupIcon validates an icon identifier or returns "folder".
+func NormalizeGroupIcon(ic string) string {
+	ic = strings.ToLower(strings.TrimSpace(ic))
+	if allowedGroupIcons[ic] {
+		return ic
+	}
+	return "folder"
+}
+
+// SaveMailboxGroup creates or updates a user's mailbox group definition.
+func (s *Store) SaveMailboxGroup(ctx context.Context, ownerID int64, name, color, icon string) error {
+	name = NormalizeGroup(name)
+	if name == "" {
+		return errors.New("group name is required")
+	}
+	color = NormalizeColor(color, "#10b981")
+	icon = NormalizeGroupIcon(icon)
+	_, err := s.conn().ExecContext(ctx, `INSERT INTO mailbox_groups (owner_id, name, color, icon, created_at)
+ VALUES (?,?,?,?,?)
+ ON CONFLICT(owner_id, name) DO UPDATE SET color = excluded.color, icon = excluded.icon`,
+		ownerID, name, color, icon, time.Now().Unix())
+	return err
+}
+
+// DeleteMailboxGroup deletes a group definition and ungroups its mailboxes.
+func (s *Store) DeleteMailboxGroup(ctx context.Context, ownerID int64, name string) {
+	name = NormalizeGroup(name)
+	if name == "" {
+		return
+	}
+	_, _ = s.conn().ExecContext(ctx, `UPDATE mailboxes SET group_name = '' WHERE owner_id = ? AND group_name = ?`, ownerID, name)
+	_, _ = s.conn().ExecContext(ctx, `DELETE FROM mailbox_groups WHERE owner_id = ? AND name = ?`, ownerID, name)
+}
+
+// MailboxGroupMetas lists all explicitly defined groups for ownerID.
+func (s *Store) MailboxGroupMetas(ctx context.Context, ownerID int64) map[string]MailboxGroupMeta {
+	out := map[string]MailboxGroupMeta{}
+	rows, err := s.conn().QueryContext(ctx, `SELECT name, color, icon FROM mailbox_groups WHERE owner_id = ?`, ownerID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var g MailboxGroupMeta
+		if rows.Scan(&g.Name, &g.Color, &g.Icon) == nil {
+			g.Color = NormalizeColor(g.Color, "#10b981")
+			g.Icon = NormalizeGroupIcon(g.Icon)
+			out[g.Name] = g
+		}
+	}
+	return out
+}
+
+// SaveMailboxTag creates or updates a user's mailbox tag definition.
+func (s *Store) SaveMailboxTag(ctx context.Context, ownerID int64, name, color string) error {
+	ts := NormalizeTags([]string{name})
+	if len(ts) == 0 {
+		return errors.New("tag name is required")
+	}
+	color = NormalizeColor(color, "#6366f1")
+	_, err := s.conn().ExecContext(ctx, `INSERT INTO mailbox_tags (owner_id, name, color, created_at)
+ VALUES (?,?,?,?)
+ ON CONFLICT(owner_id, name) DO UPDATE SET color = excluded.color`,
+		ownerID, ts[0], color, time.Now().Unix())
+	return err
+}
+
+// RenameMailboxTag renames (or removes when to == "") a tag across all of owner's mailboxes and updates its metadata.
+func (s *Store) RenameMailboxTag(ctx context.Context, ownerID int64, from, to, color string) {
+	fs := NormalizeTags([]string{from})
+	if len(fs) == 0 {
+		return
+	}
+	f := fs[0]
+	ts := NormalizeTags([]string{to})
+	t := ""
+	if len(ts) > 0 {
+		t = ts[0]
+	}
+	// Preserve existing color if caller didn't pass one.
+	if color == "" {
+		var cur string
+		if s.conn().QueryRowContext(ctx, `SELECT color FROM mailbox_tags WHERE owner_id = ? AND name = ?`, ownerID, f).Scan(&cur) == nil && cur != "" {
+			color = cur
+		}
+	}
+	mbs, err := s.MailboxesOf(ctx, ownerID)
+	if err == nil {
+		for _, m := range mbs {
+			if !slices.Contains(m.Tags, f) {
+				continue
+			}
+			next := make([]string, 0, len(m.Tags))
+			for _, tg := range m.Tags {
+				if tg == f {
+					if t != "" {
+						next = append(next, t)
+					}
+				} else {
+					next = append(next, tg)
+				}
+			}
+			s.UpdateMailboxTags(ctx, m.ID, next)
+		}
+	}
+	if t == "" {
+		_, _ = s.conn().ExecContext(ctx, `DELETE FROM mailbox_tags WHERE owner_id = ? AND name = ?`, ownerID, f)
+		return
+	}
+	if f != t {
+		_, _ = s.conn().ExecContext(ctx, `DELETE FROM mailbox_tags WHERE owner_id = ? AND name = ?`, ownerID, f)
+	}
+	_ = s.SaveMailboxTag(ctx, ownerID, t, color)
+}
+
+// DeleteMailboxTag removes a tag definition and strips it from all of owner's mailboxes.
+func (s *Store) DeleteMailboxTag(ctx context.Context, ownerID int64, name string) {
+	s.RenameMailboxTag(ctx, ownerID, name, "", "")
+}
+
+// MailboxTagMetas lists all explicitly defined tags for ownerID.
+func (s *Store) MailboxTagMetas(ctx context.Context, ownerID int64) map[string]MailboxTagMeta {
+	out := map[string]MailboxTagMeta{}
+	rows, err := s.conn().QueryContext(ctx, `SELECT name, color FROM mailbox_tags WHERE owner_id = ?`, ownerID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tg MailboxTagMeta
+		if rows.Scan(&tg.Name, &tg.Color) == nil {
+			tg.Color = NormalizeColor(tg.Color, "#6366f1")
+			out[tg.Name] = tg
+		}
+	}
+	return out
+}
+
+// RenameMailboxGroup renames (or clears, when to is empty) a group across owner's mailboxes and metadata.
 func (s *Store) RenameMailboxGroup(ctx context.Context, ownerID int64, from, to string) {
 	from = NormalizeGroup(from)
 	to = NormalizeGroup(to)
-	if from == "" || from == to {
+	if from == "" {
 		return
 	}
-	_, _ = s.conn().ExecContext(ctx, `UPDATE mailboxes SET group_name = ? WHERE owner_id = ? AND group_name = ?`, to, ownerID, from)
+	var color, icon string
+	_ = s.conn().QueryRowContext(ctx, `SELECT color, icon FROM mailbox_groups WHERE owner_id = ? AND name = ?`, ownerID, from).Scan(&color, &icon)
+	if from != to {
+		_, _ = s.conn().ExecContext(ctx, `UPDATE mailboxes SET group_name = ? WHERE owner_id = ? AND group_name = ?`, to, ownerID, from)
+		_, _ = s.conn().ExecContext(ctx, `DELETE FROM mailbox_groups WHERE owner_id = ? AND name = ?`, ownerID, from)
+		if to != "" {
+			_ = s.SaveMailboxGroup(ctx, ownerID, to, color, icon)
+		}
+	}
 }
 
 // UnifiedInboxFilter selects messages across a user's connected mailboxes.

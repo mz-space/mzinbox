@@ -48,10 +48,32 @@
         <a class="btn btn-primary acct-read" href="/private"><svg class="ic"><use href="#i-inbox"/></svg><span data-i18n="mb.read">Read mail</span></a>
       </div>
     </section>
-    <section class="glass panel acct-mb" id="mailboxes">
+    <nav class="glass acct-tabs" id="acct-tabs" role="tablist" aria-label="Account sections">
+      <button type="button" class="acct-tab active" role="tab" aria-selected="true" data-acct-tab="mailboxes" aria-controls="mailboxes">
+        <svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>
+        <span data-i18n="mb.title">Mailboxes</span>
+        <small id="tab-n-mailboxes" hidden></small>
+      </button>
+      <button type="button" class="acct-tab" role="tab" aria-selected="false" data-acct-tab="addresses" aria-controls="addresses">
+        <svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg>
+        <span data-i18n="ad.title">Addresses</span>
+        <small id="tab-n-addresses" hidden></small>
+      </button>
+      <button type="button" class="acct-tab" role="tab" aria-selected="false" data-acct-tab="keys" aria-controls="keys">
+        <svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>
+        <span data-i18n="ky.title">API keys</span>
+        <small id="tab-n-keys" hidden></small>
+      </button>
+      <button type="button" class="acct-tab" role="tab" aria-selected="false" data-acct-tab="settings" aria-controls="settings">
+        <svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg>
+        <span data-i18n="ac.settings">Account settings</span>
+      </button>
+    </nav>
+    <section class="glass panel acct-mb" id="mailboxes" data-acct-panel="mailboxes">
       <div class="mb-sec-h">
         <div><h2 data-i18n="mb.title">Mailboxes</h2><p class="small muted" id="mb-sum">Your own Gmail, Outlook, MZPanel or IMAP accounts, read privately. Only you can read them.</p></div>
         <div class="mb-sec-acts">
+          <button type="button" class="btn btn-head" id="open-org"><svg class="ic"><use href="#i-tags"/></svg><span data-i18n="mb.org">Groups &amp; tags</span></button>
           <button type="button" class="btn btn-head accent" id="open-paste"><span class="btn-brands"><svg class="brand-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></svg><svg class="brand-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0078D4" d="M7.88 12.04q0 .45-.11.87-.1.41-.33.74-.22.33-.58.52-.37.2-.87.2t-.85-.2q-.35-.21-.57-.55-.22-.33-.33-.75-.1-.42-.1-.86t.1-.87q.1-.43.34-.76.22-.34.59-.54.36-.2.87-.2t.86.2q.35.21.57.55.22.34.31.77.1.43.1.88zM24 12v9.38q0 .46-.33.8-.33.32-.8.32H7.13q-.46 0-.8-.33-.32-.33-.32-.8V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h6.5V2.55q0-.44.3-.75.3-.3.75-.3h12.9q.44 0 .75.3.3.3.3.75V10.85l1.24.72h.01q.1.07.18.18.07.12.07.25zm-6-8.25v3h3v-3zm0 4.5v3h3v-3zm0 4.5v1.83l3.05-1.83zm-5.25-9v3h3.75v-3zm0 4.5v3h3.75v-3zm0 4.5v2.03l2.41 1.5 1.34-.8v-2.73zM9 3.75V6h2l.13.01.12.04v-2.3zM5.98 15.98q.9 0 1.6-.3.7-.32 1.19-.86.48-.55.73-1.28.25-.74.25-1.61 0-.83-.25-1.55-.24-.71-.71-1.24t-1.15-.83q-.68-.3-1.55-.3-.92 0-1.64.3-.71.3-1.2.85-.5.54-.75 1.3-.25.74-.25 1.63 0 .85.26 1.56.26.72.74 1.23.48.52 1.17.81.69.3 1.56.3zM7.5 21h12.39L12 16.08V17q0 .41-.3.7-.29.3-.7.3H7.5zm15-.13v-7.24l-5.9 3.54Z"/></svg></span><span data-i18n="mb.paste">Paste accounts</span></button>
           <button type="button" class="btn btn-head" id="open-ways"><svg class="ic"><use href="#i-key"/></svg><span data-i18n="mb.ways">Other ways</span></button>
         </div>
@@ -59,9 +81,32 @@
       <p id="mb-list-err" class="error" role="alert" hidden></p>
       <div id="mb-toolbar" class="mb-toolbar" hidden></div>
       <div id="mb-bulkbar" class="mb-bulkbar" hidden></div>
-      <datalist id="mb-groups-dl"></datalist>
       <div id="mb-list" class="mb-list"></div>
     </section>
+      <dialog class="dlg drawer" id="org-drawer" aria-labelledby="org-dt">
+        <div class="dlg-in drawer-in">
+          <button type="button" class="icon-btn plain dlg-x" data-close aria-label="Close" data-i18n-aria="dlg.close"><svg class="ic"><use href="#i-x"/></svg></button>
+          <div class="drawer-head drawer-thumb-h">
+            <div class="drawer-thumb" aria-hidden="true"><svg class="ic"><use href="#i-tags"/></svg></div>
+            <div class="drawer-head-t">
+              <h3 id="org-dt" data-i18n="mb.org.title">Groups &amp; tags</h3>
+              <p class="small drawer-sub" data-i18n="mb.org.sub">Organise your mailboxes with custom icons, colours and tags.</p>
+            </div>
+          </div>
+          <div class="drawer-body">
+            <div class="seg org-seg" id="org-seg" role="tablist">
+              <button type="button" data-org-tab="groups" role="tab" aria-selected="true" class="on"><svg class="ic sm"><use href="#i-folder"/></svg><span data-i18n="mb.org.groups">Groups</span></button>
+              <button type="button" data-org-tab="tags" role="tab" aria-selected="false"><svg class="ic sm"><use href="#i-tag"/></svg><span data-i18n="mb.org.tags">Tags</span></button>
+            </div>
+            <div id="org-groups-pane"></div>
+            <div id="org-tags-pane" hidden></div>
+            <p id="org-err" class="error" role="alert" hidden></p>
+          </div>
+          <div class="drawer-foot">
+            <button type="button" class="btn btn-primary" data-close data-i18n="dlg.ok">Done</button>
+          </div>
+        </div>
+      </dialog>
       <dialog class="dlg drawer" id="paste-drawer" aria-labelledby="paste-dt">
         <div class="dlg-in drawer-in">
           <button type="button" class="icon-btn plain dlg-x" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
@@ -72,8 +117,8 @@
           <div class="drawer-body">
             <textarea id="mb-import" class="field mb-import" rows="7" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="you@gmail.com  client_id.apps.googleusercontent.com  GOCSPX-secret  1//04refreshtoken&#10;you@outlook.com  d26d9b57-51c0-4ad4-933e-23e18d6d55b1  M.refreshtoken&#10;you@gmail.com  abcd efgh ijkl mnop   (app password)"></textarea>
             <div class="mb-meta-row">
-              <label class="fld"><span data-i18n="mb.group">Group <small>optional</small></span><input id="mb-import-group" class="field" list="mb-groups-dl" autocomplete="off" placeholder="e.g. Batch 01, Ads" /></label>
-              <label class="fld"><span data-i18n="mb.tags">Tags <small>comma-separated</small></span><input id="mb-import-tags" class="field mono" autocomplete="off" placeholder="vip, 2fa, us" /></label>
+              <div class="fld"><span data-i18n="mb.group">Group <small>optional</small></span><div id="mb-import-group-pk"></div></div>
+              <div class="fld"><span data-i18n="mb.tags">Tags <small>optional</small></span><div id="mb-import-tags-pk"></div></div>
             </div>
             <p class="small mb-legend"><b>Recognised:</b> email · Google client id (<code>…apps.googleusercontent.com</code>) + secret (<code>GOCSPX-…</code>) + refresh token (<code>1//…</code>) · Outlook client id (a GUID) + refresh token · or an app password. Lines starting with <code>#</code> are skipped.</p>
             <div id="mb-import-res" class="mb-import-res" hidden></div>
@@ -118,8 +163,8 @@
             <label class="fld imap-only"><span>Port <small>SSL/TLS</small></span><input id="mb-port" class="field mono" type="number" value="993" /></label>
             <label class="fld imap-only"><span>Username <small>if not the email</small></span><input id="mb-user" class="field mono" autocomplete="off" /></label>
             <label class="fld"><span>Name <small>optional</small></span><input id="mb-label" class="field" autocomplete="off" placeholder="e.g. Signups #1" /></label>
-            <label class="fld"><span>Group <small>optional</small></span><input id="mb-group" class="field" list="mb-groups-dl" autocomplete="off" placeholder="e.g. Work, Ads" /></label>
-            <label class="fld"><span>Tags <small>comma-separated</small></span><input id="mb-tags" class="field mono" autocomplete="off" placeholder="vip, 2fa" /></label>
+            <div class="fld"><span>Group <small>optional</small></span><div id="mb-group-pk"></div></div>
+            <div class="fld"><span>Tags <small>optional</small></span><div id="mb-tags-pk"></div></div>
           </div>
         </form>
         <div id="mb-outlook" class="mb-outlook" hidden>
@@ -134,8 +179,8 @@
             <label class="fld"><span>Client ID <small data-i18n="mb.ol.cid">Azure application (GUID)</small></span><input id="ol-cid" class="field mono" autocomplete="off" spellcheck="false" placeholder="d26d9b57-51c0-4ad4-933e-23e18d6d55b1" /></label>
             <label class="fld"><span>Refresh token</span><textarea id="ol-rt" class="field mono" rows="3" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="M.C5_…"></textarea></label>
             <div class="mb-meta-row">
-              <label class="fld"><span>Group <small>optional</small></span><input id="ol-group" class="field" list="mb-groups-dl" autocomplete="off" placeholder="e.g. Work, Ads" /></label>
-              <label class="fld"><span>Tags <small>comma-separated</small></span><input id="ol-tags" class="field mono" autocomplete="off" placeholder="vip, 2fa" /></label>
+              <div class="fld"><span>Group <small>optional</small></span><div id="ol-group-pk"></div></div>
+              <div class="fld"><span>Tags <small>optional</small></span><div id="ol-tags-pk"></div></div>
             </div>
             <p class="small muted" data-i18n="mb.ol.hint">Many accounts at once? Use Bulk import: email|client_id|refresh_token per line.</p>
           </form>
@@ -164,8 +209,8 @@
               </div>
             </div>
             <div class="mb-meta-row">
-              <label class="fld"><span>Group <small>optional</small></span><input id="mzp-group" class="field" list="mb-groups-dl" autocomplete="off" placeholder="e.g. Fleet, Prod" /></label>
-              <label class="fld"><span>Tags <small>comma-separated</small></span><input id="mzp-tags" class="field mono" autocomplete="off" placeholder="mzpanel, ops" /></label>
+              <div class="fld"><span>Group <small>optional</small></span><div id="mzp-group-pk"></div></div>
+              <div class="fld"><span>Tags <small>optional</small></span><div id="mzp-tags-pk"></div></div>
             </div>
             <div id="mzp-groups" class="mzp-groups"></div>
           </div>
@@ -176,8 +221,8 @@
             <textarea id="mb-bulk-in" class="field mb-import" rows="6" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="you@gmail.com|client_id.apps.googleusercontent.com|GOCSPX-secret|1//04refresh&#10;you@outlook.com|d26d9b57-51c0-4ad4-933e-23e18d6d55b1|M.C5_refresh&#10;you@gmail.com:abcdefghijklmnop&#10;you@example.com|password|imap.example.com:993&#10;mzp_api_token"></textarea>
           </label>
           <div class="mb-meta-row">
-            <label class="fld"><span>Group <small>optional</small></span><input id="mb-bulk-group" class="field" list="mb-groups-dl" autocomplete="off" placeholder="e.g. Batch 01, Ads" /></label>
-            <label class="fld"><span>Tags <small>comma-separated</small></span><input id="mb-bulk-tags" class="field mono" autocomplete="off" placeholder="vip, 2fa, us" /></label>
+            <div class="fld"><span>Group <small>optional</small></span><div id="mb-bulk-group-pk"></div></div>
+            <div class="fld"><span>Tags <small>optional</small></span><div id="mb-bulk-tags-pk"></div></div>
           </div>
           <details class="mb-guide" open>
             <summary>
@@ -208,7 +253,7 @@
           </div>
         </div>
       </dialog>
-    <section class="glass panel acct-mb" id="addresses">
+    <section class="glass panel acct-mb" id="addresses" data-acct-panel="addresses" hidden>
       <div class="mb-sec-h">
         <div><h2 data-i18n="ad.title">Addresses</h2><p class="small muted" id="ad-sum">Temp addresses you created while signed in. Make one private and only you can read it.</p></div>
         <div class="mb-sec-acts"><a class="btn btn-head" href="/"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="ad.new">New address</span></a></div>
@@ -216,7 +261,7 @@
       <p id="ad-err" class="error" role="alert" hidden></p>
       <div id="ad-list" class="ad-list"></div>
     </section>
-    <section class="glass panel acct-mb" id="keys">
+    <section class="glass panel acct-mb" id="keys" data-acct-panel="keys" hidden>
       <div class="mb-sec-h">
         <div><h2 data-i18n="ky.title">API keys</h2><p class="small muted" id="ky-sum">Personal keys for the JSON API. They act as you and use your account's limits.</p></div>
         <form class="ky-form" id="ky-form"><input id="ky-name" class="field" placeholder="Key name, e.g. CI" aria-label="Key name" data-i18n-ph="ky.name" autocomplete="off" /><button class="btn btn-head accent" type="submit"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="ky.create">Create key</span></button></form>
@@ -229,7 +274,7 @@
       <div id="ky-list" class="ad-list"></div>
       <p class="small muted ky-docs"><span data-i18n="ky.docs">How to use them:</span> <a class="link" href="/developers#auth">Developers → Authentication</a></p>
     </section>
-    <section class="glass panel acct-mb" id="settings">
+    <section class="glass panel acct-mb" id="settings" data-acct-panel="settings" hidden>
       <div class="mb-sec-h"><div><h2 data-i18n="ac.settings">Account settings</h2><p class="small muted" data-i18n="ac.settings.h">Your name, password and recovery codes.</p></div></div>
       <div class="set-list">
         <div class="set-row">

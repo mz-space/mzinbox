@@ -402,5 +402,10 @@
   "ac.privdef.last": "마지막 보기 기억",
   "ac.privdef.grp": "그룹: {g}",
   "ac.privdef.tag": "태그: #{t}",
-  "ac.privdef.mb": "메일함: {e}"
+  "ac.privdef.mb": "메일함: {e}",
+  "mb.org": "그룹 및 태그",
+  "mb.org.title": "그룹 및 태그",
+  "mb.org.sub": "사용자 지정 아이콘, 색상, 태그로 메일함을 정리하세요.",
+  "mb.org.groups": "그룹",
+  "mb.org.tags": "태그"
 }

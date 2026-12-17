@@ -749,3 +749,123 @@ func TestMailboxGroupsTagsUnifiedInboxAndDefault(t *testing.T) {
 		t.Fatalf("private_default after group rename = %q, want group:Marketing", user1After.PrivateDefault)
 	}
 }
+
+func TestMailboxGroupAndTagMetadataCRUD(t *testing.T) {
+	a, web, _ := testSetup(t)
+	u1 := newAdmin(t, web.URL)
+	if code, out := u1.do("POST", "/api/auth/signup", `{"email":"meta1@example.com","password":"correct-horse-11"}`); code != 200 {
+		t.Fatalf("signup u1 = %d %v", code, out)
+	}
+	u2 := newAdmin(t, web.URL)
+	if code, out := u2.do("POST", "/api/auth/signup", `{"email":"meta2@example.com","password":"correct-horse-22"}`); code != 200 {
+		t.Fatalf("signup u2 = %d %v", code, out)
+	}
+	user1, _ := a.Store.UserByEmail(t.Context(), "meta1@example.com")
+
+	// 1. Pre-create empty group with custom icon + color, and empty tag with custom color.
+	code, out := u1.do("POST", "/api/me/mailboxes/groups", `{"name":"Campaigns","color":"#ec4899","icon":"megaphone"}`)
+	if code != 200 {
+		t.Fatalf("POST group = %d %v", code, out)
+	}
+	code, out = u1.do("POST", "/api/me/mailboxes/tags", `{"name":"#Urgent","color":"#ef4444"}`)
+	if code != 200 {
+		t.Fatalf("POST tag = %d %v", code, out)
+	}
+
+	// Verify GET /api/me/mailboxes returns the empty group & tag with metadata, and u2 sees neither.
+	code, list1 := u1.do("GET", "/api/me/mailboxes", "")
+	if code != 200 {
+		t.Fatalf("GET mailboxes u1 = %d", code)
+	}
+	grps := list1["groups"].([]any)
+	tgs := list1["tags"].([]any)
+	if len(grps) != 1 || len(tgs) != 1 {
+		t.Fatalf("u1 facets = groups:%v tags:%v", grps, tgs)
+	}
+	g0 := grps[0].(map[string]any)
+	if g0["name"] != "Campaigns" || g0["color"] != "#ec4899" || g0["icon"] != "megaphone" || int(g0["count"].(float64)) != 0 {
+		t.Fatalf("unexpected group meta: %v", g0)
+	}
+	t0 := tgs[0].(map[string]any)
+	if t0["name"] != "urgent" || t0["color"] != "#ef4444" || int(t0["count"].(float64)) != 0 {
+		t.Fatalf("unexpected tag meta: %v", t0)
+	}
+	code, list2 := u2.do("GET", "/api/me/mailboxes", "")
+	if code != 200 || len(list2["groups"].([]any)) != 0 || len(list2["tags"].([]any)) != 0 {
+		t.Fatalf("u2 leaked facets: %d %v", code, list2)
+	}
+
+	// 2. Seed a mailbox using that group and tag, set private_default to group:Campaigns.
+	mbID, err := a.Store.SaveMailbox(t.Context(), store.Mailbox{
+		OwnerID: user1.ID, Kind: "imap", Email: "promo@example.com", Group: "Campaigns", Tags: []string{"urgent", "us"},
+		Host: "imap.example.com", Port: 993, Username: "promo@example.com", Secret: "x",
+	})
+	if err != nil {
+		t.Fatalf("save mailbox: %v", err)
+	}
+	if code, _ := u1.do("PATCH", "/api/me", `{"private_default":"group:Campaigns"}`); code != 200 {
+		t.Fatalf("set private_default group = %d", code)
+	}
+
+	// 3. Rename + recolor + re-icon group -> mailbox + metadata + private_default stay in sync.
+	code, out = u1.do("PATCH", "/api/me/mailboxes/groups", `{"from":"Campaigns","to":"Growth","color":"#10b981","icon":"briefcase"}`)
+	if code != 200 {
+		t.Fatalf("PATCH group = %d %v", code, out)
+	}
+	mb, _ := a.Store.MailboxOf(t.Context(), user1.ID, mbID)
+	if mb.Group != "Growth" {
+		t.Fatalf("mailbox group = %q, want Growth", mb.Group)
+	}
+	u1After, _ := a.Store.UserByID(t.Context(), user1.ID)
+	if u1After.PrivateDefault != "group:Growth" {
+		t.Fatalf("private_default = %q, want group:Growth", u1After.PrivateDefault)
+	}
+	// Delete group -> clears mailbox group and resets private_default to "all".
+	// First ensure u2 deleting "Growth" does not affect u1.
+	if code, _ := u2.do("DELETE", "/api/me/mailboxes/groups/Growth", ""); code != 200 {
+		t.Fatalf("u2 DELETE group = %d", code)
+	}
+	mb, _ = a.Store.MailboxOf(t.Context(), user1.ID, mbID)
+	if mb.Group != "Growth" {
+		t.Fatalf("u2 deleted u1's group!")
+	}
+	if code, _ := u1.do("DELETE", "/api/me/mailboxes/groups/Growth", ""); code != 200 {
+		t.Fatalf("u1 DELETE group = %d", code)
+	}
+	mb, _ = a.Store.MailboxOf(t.Context(), user1.ID, mbID)
+	if mb.Group != "" {
+		t.Fatalf("mailbox group after delete = %q, want empty", mb.Group)
+	}
+	u1After, _ = a.Store.UserByID(t.Context(), user1.ID)
+	if u1After.PrivateDefault != "all" {
+		t.Fatalf("private_default after group delete = %q, want all", u1After.PrivateDefault)
+	}
+
+	// 4. Tag rename + color update + delete + private_default sync.
+	if code, _ := u1.do("PATCH", "/api/me", `{"private_default":"tag:urgent"}`); code != 200 {
+		t.Fatalf("set private_default tag = %d", code)
+	}
+	code, out = u1.do("PATCH", "/api/me/mailboxes/tags", `{"from":"urgent","to":"priority","color":"#f59e0b"}`)
+	if code != 200 {
+		t.Fatalf("PATCH tag = %d %v", code, out)
+	}
+	mb, _ = a.Store.MailboxOf(t.Context(), user1.ID, mbID)
+	if strings.Join(mb.Tags, ",") != "priority,us" {
+		t.Fatalf("mailbox tags after rename = %v, want [priority us]", mb.Tags)
+	}
+	u1After, _ = a.Store.UserByID(t.Context(), user1.ID)
+	if u1After.PrivateDefault != "tag:priority" {
+		t.Fatalf("private_default after tag rename = %q, want tag:priority", u1After.PrivateDefault)
+	}
+	if code, _ := u1.do("DELETE", "/api/me/mailboxes/tags/priority", ""); code != 200 {
+		t.Fatalf("DELETE tag = %d", code)
+	}
+	mb, _ = a.Store.MailboxOf(t.Context(), user1.ID, mbID)
+	if strings.Join(mb.Tags, ",") != "us" {
+		t.Fatalf("mailbox tags after delete = %v, want [us]", mb.Tags)
+	}
+	u1After, _ = a.Store.UserByID(t.Context(), user1.ID)
+	if u1After.PrivateDefault != "all" {
+		t.Fatalf("private_default after tag delete = %q, want all", u1After.PrivateDefault)
+	}
+}

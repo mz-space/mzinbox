@@ -293,6 +293,38 @@
       } catch (x) { err(x.message); }
     };
     $('ac-out').onclick = async () => { MZ.store.set('mzinbox.signed', null); MZ.store.set('mzinbox.locked', null); await api('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => {}); location.href = '/'; };
+
+    // 4-tab navigation directly below the hero (Mailboxes · Addresses · API keys · Account settings)
+    const VALID_TABS = ['mailboxes', 'addresses', 'keys', 'settings'];
+    const setTab = (tab, pushHash = true) => {
+      const k = VALID_TABS.includes(tab) ? tab : 'mailboxes';
+      document.querySelectorAll('[data-acct-tab]').forEach((b) => {
+        const on = b.dataset.acctTab === k;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      document.querySelectorAll('[data-acct-panel]').forEach((p) => {
+        p.hidden = p.dataset.acctPanel !== k;
+      });
+      if (pushHash && location.hash !== `#${k}`) history.replaceState(null, '', `#${k}`);
+    };
+    document.querySelectorAll('[data-acct-tab]').forEach((b) => {
+      b.onclick = () => setTab(b.dataset.acctTab, true);
+    });
+    window.addEventListener('hashchange', () => {
+      const hTab = location.hash.slice(1).toLowerCase();
+      if (VALID_TABS.includes(hTab)) setTab(hTab, false);
+    });
+    setTab(location.hash.slice(1).toLowerCase() || 'mailboxes', false);
+
+    const setTabCount = (id, n) => {
+      const el = $(`tab-n-${id}`);
+      if (!el) return;
+      el.textContent = String(n);
+      el.hidden = !n;
+    };
+    window.addEventListener('mzinbox:mailboxes', (e) => setTabCount('mailboxes', (e.detail?.mailboxes || []).length));
+
     // show the page once every section has its data (one paint, no jumps)
     const ready = Promise.allSettled([addresses(), keys(), MZ.get('/api/me/mailboxes')]);
     const reveal = () => requestAnimationFrame(() => $('acct-main')?.classList.remove('loading'));
@@ -314,6 +346,7 @@
     const draw = () => {
       const priv = r.addresses.filter((a) => a.private).length;
       $('ad-sum').textContent = t('ad.sum', { n: r.addresses.length, p: priv, max: r.limits.admin ? '∞' : r.limits.private });
+      const adBadge = $('tab-n-addresses'); if (adBadge) { adBadge.textContent = String(r.addresses.length); adBadge.hidden = !r.addresses.length; }
       const box = $('ad-list'); box.innerHTML = '';
       if (!r.addresses.length) { box.append(h('div', { class: 'acct-empty', text: t('ad.empty') })); return; }
       for (const a of r.addresses) {
@@ -347,6 +380,7 @@
     let r;
     const draw = () => {
       $('ky-sum').textContent = t('ky.sum', { n: r.keys.length, max: r.limits.admin ? '∞' : r.limits.keys, rate: r.limits.key_per_min });
+      const kyBadge = $('tab-n-keys'); if (kyBadge) { kyBadge.textContent = String(r.keys.length); kyBadge.hidden = !r.keys.length; }
       const box = $('ky-list'); box.innerHTML = '';
       if (!r.keys.length) { box.append(h('div', { class: 'acct-empty', text: t('ky.empty') })); return; }
       for (const k of r.keys) {

@@ -50,10 +50,36 @@
   const when = (s) => (s ? new Date(s * 1000).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Never');
   const iconBtn = (id, label, cls = '') => h('button', { type: 'button', class: `icon-btn sm ${cls}`, 'data-tip': label, 'aria-label': label, html: icon(id) });
   const pill = (cls, text) => { const p = h('span', { class: `status-pill ${cls}` }); p.append(h('span', { text })); p.dataset.tip = text; return p; };
-  const parseTags = (s) => String(s || '').split(',').map((x) => x.trim().replace(/^#+/, '').toLowerCase()).filter(Boolean);
+  const COLORS = ['#10b981', '#3b82f6', '#6366f1', '#8b5cf6', '#ec4899', '#f59e0b', '#ef4444', '#06b6d4'];
+  const GROUP_ICONS = ['folder', 'briefcase', 'megaphone', 'users', 'shield', 'globe', 'star', 'zap', 'code', 'shopping', 'heart', 'layers'];
+  const nextColor = (n) => COLORS[n % COLORS.length];
   let isAdmin = false, lastMb = null;
   let mbFilter = { q: '', group: '', tag: '', kind: '', status: '' };
   let selectedIds = new Set(), editingId = 0;
+  let orgTab = 'groups', orgEditGroup = null, orgEditTag = null;
+  const groupMeta = (name) => (lastMb?.groups || []).find((g) => g.name === name) || { name, color: '#10b981', icon: 'folder', count: 0 };
+  const tagMeta = (name) => (lastMb?.tags || []).find((tg) => tg.name === name) || { name, color: '#6366f1', count: 0 };
+  const makeGroupChip = (name, onClick) => {
+    const g = groupMeta(name);
+    const el = h(onClick ? 'button' : 'span', onClick ? { type: 'button', class: 'mb-grp' } : { class: 'mb-grp' });
+    el.style.setProperty('--c', g.color || '#10b981');
+    el.innerHTML = `${icon(`i-${g.icon || 'folder'}`)}<span></span>`;
+    el.querySelector('span').textContent = g.name;
+    if (onClick) el.onclick = onClick;
+    return el;
+  };
+  const makeTagChip = (name, onClick) => {
+    const tg = tagMeta(name);
+    const el = h(onClick ? 'button' : 'span', onClick ? { type: 'button', class: 'mb-tg' } : { class: 'mb-tg' });
+    el.style.setProperty('--c', tg.color || '#6366f1');
+    el.append(h('span', { class: 'mb-tg-dot' }), h('span', { text: `#${tg.name}` }));
+    if (onClick) el.onclick = onClick;
+    return el;
+  };
+  // Close any open picker popover on outside click / Escape
+  let openPickerClose = null;
+  document.addEventListener('pointerdown', (e) => { if (openPickerClose && !e.target.closest('.pk')) openPickerClose(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openPickerClose) { e.stopPropagation(); openPickerClose(); } });
 
   const boot = async () => {
     const st = await MZ.me();
@@ -110,9 +136,396 @@
       msg($('mb-err'), '');
     };
     $('mb-kind').querySelectorAll('button').forEach((b) => (b.onclick = () => setMbKind(b.dataset.kind)));
-    // the connect panels live in two drawers opened from the mailboxes header
+    // the connect & organiser panels live in drawers opened from the mailboxes header
     $('open-paste').onclick = () => { msg($('mb-import-err'), ''); MZ.openDialog($('paste-drawer')); $('mb-import').focus(); };
     $('open-ways').onclick = () => { msg($('mb-err'), ''); MZ.openDialog($('ways-drawer')); };
+    const openOrgDrawer = (tab = 'groups') => {
+      orgTab = tab; orgEditGroup = null; orgEditTag = null;
+      msg($('org-err'), '');
+      renderOrgDrawer();
+      MZ.openDialog($('org-drawer'));
+    };
+    if ($('open-org')) $('open-org').onclick = () => openOrgDrawer('groups');
+
+    // ── reusable popover pickers (GroupPicker & TagsPicker) ─────────────
+    const placePop = (btn, pop) => {
+      pop.classList.remove('up');
+      const br = btn.getBoundingClientRect();
+      const pr = pop.getBoundingClientRect();
+      const box = btn.closest('.drawer-body')?.getBoundingClientRect() || { top: 0, bottom: window.innerHeight };
+      const below = box.bottom - br.bottom;
+      const above = br.top - box.top;
+      if (below < pr.height + 10 && above > below) pop.classList.add('up');
+    };
+    const pickers = [];
+    const createGroupPicker = (host, opts = {}) => {
+      if (!host) return { get: () => '', set: () => {}, refresh: () => {} };
+      let val = opts.value || '';
+      const root = h('div', { class: 'pk' });
+      const btn = h('button', { type: 'button', class: `pk-btn${opts.small ? ' sm' : ''}`, 'aria-haspopup': 'listbox', 'aria-expanded': 'false' });
+      const valBox = h('span', { class: 'pk-val' });
+      const chev = h('span', { class: 'pk-chev', html: icon('i-chevron') });
+      btn.append(valBox, chev);
+      const pop = h('div', { class: 'pk-pop', hidden: true });
+      const search = h('input', { type: 'text', class: 'field pk-search', placeholder: 'Search or create group…', autocomplete: 'off' });
+      const list = h('div', { class: 'pk-list' });
+      const foot = h('div', { class: 'pk-foot' });
+      const mng = h('button', { type: 'button', class: 'link-btn', text: 'Manage groups…' });
+      mng.onclick = () => { close(); openOrgDrawer('groups'); };
+      foot.append(mng);
+      pop.append(search, list, foot);
+      root.append(btn, pop);
+      host.replaceChildren(root);
+
+      const paintVal = () => {
+        valBox.innerHTML = '';
+        if (val) {
+          const chip = makeGroupChip(val);
+          const x = h('span', { class: 'pk-chip-x', role: 'button', 'aria-label': 'Clear group', html: icon('i-x') });
+          x.onclick = (e) => { e.stopPropagation(); val = ''; paintVal(); opts.onChange?.(val); };
+          chip.append(x);
+          valBox.append(chip);
+        } else {
+          valBox.append(h('span', { class: 'pk-ph', text: opts.placeholder || 'No group' }));
+        }
+      };
+      const paintList = () => {
+        const q = search.value.trim();
+        const ql = q.toLowerCase();
+        const groups = lastMb?.groups || [];
+        list.innerHTML = '';
+        if (!ql) {
+          const none = h('button', { type: 'button', class: `pk-opt${!val ? ' on' : ''}` });
+          none.innerHTML = `<span class="pk-ic">${icon('i-folder')}</span><span class="pk-name">No group</span>${!val ? `<span class="pk-chk">${icon('i-check')}</span>` : ''}`;
+          none.onclick = () => { val = ''; paintVal(); close(); opts.onChange?.(val); };
+          list.append(none);
+        }
+        let exact = false;
+        for (const g of groups) {
+          if (g.name.toLowerCase() === ql) exact = true;
+          if (ql && !g.name.toLowerCase().includes(ql)) continue;
+          const on = val === g.name;
+          const opt = h('button', { type: 'button', class: `pk-opt${on ? ' on' : ''}` });
+          opt.innerHTML = `<span class="pk-ic" style="--c:${g.color || '#10b981'}">${icon(`i-${g.icon || 'folder'}`)}</span><span class="pk-name"></span><small>${g.count}</small>${on ? `<span class="pk-chk">${icon('i-check')}</span>` : ''}`;
+          opt.querySelector('.pk-name').textContent = g.name;
+          opt.onclick = () => { val = g.name; paintVal(); close(); opts.onChange?.(val); };
+          list.append(opt);
+        }
+        if (q && !exact) {
+          const col = nextColor(groups.length);
+          const cr = h('button', { type: 'button', class: 'pk-create' });
+          cr.innerHTML = `${icon('i-plus')}<span></span>`;
+          cr.querySelector('span').textContent = `Create group "${q}"`;
+          cr.onclick = async () => {
+            cr.disabled = true;
+            try {
+              const r = await api('/mailboxes/groups', { method: 'POST', body: JSON.stringify({ name: q, color: col, icon: 'folder' }) });
+              val = q;
+              renderMailboxes(r);
+              paintVal(); close(); opts.onChange?.(val);
+            } catch (e) { msg($('mb-list-err'), e.message); }
+            finally { cr.disabled = false; }
+          };
+          list.append(cr);
+        }
+      };
+      const close = () => {
+        pop.hidden = true; root.classList.remove('open'); btn.setAttribute('aria-expanded', 'false');
+        if (openPickerClose === close) openPickerClose = null;
+      };
+      const open = () => {
+        if (openPickerClose && openPickerClose !== close) openPickerClose();
+        search.value = ''; paintList(); pop.hidden = false; root.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+        placePop(btn, pop);
+        openPickerClose = close;
+        setTimeout(() => search.focus(), 10);
+      };
+      btn.onclick = () => (pop.hidden ? open() : close());
+      search.oninput = paintList;
+      search.onkeydown = (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); (list.querySelector('.pk-create') || list.querySelector('.pk-opt'))?.click(); }
+      };
+      paintVal();
+      const inst = { get: () => val, set: (v) => { val = v || ''; paintVal(); }, refresh: () => { paintVal(); if (!pop.hidden) paintList(); } };
+      if (!opts.ephemeral) pickers.push(inst);
+      return inst;
+    };
+
+    const createTagsPicker = (host, opts = {}) => {
+      if (!host) return { get: () => [], set: () => {}, refresh: () => {} };
+      let vals = [...(opts.value || [])];
+      const root = h('div', { class: 'pk' });
+      const btn = h('button', { type: 'button', class: `pk-btn${opts.small ? ' sm' : ''}`, 'aria-haspopup': 'listbox', 'aria-expanded': 'false' });
+      const valBox = h('span', { class: 'pk-val' });
+      const chev = h('span', { class: 'pk-chev', html: icon('i-chevron') });
+      btn.append(valBox, chev);
+      const pop = h('div', { class: 'pk-pop', hidden: true });
+      const search = h('input', { type: 'text', class: 'field pk-search mono', placeholder: 'Search or create tag…', autocomplete: 'off' });
+      const list = h('div', { class: 'pk-list' });
+      const foot = h('div', { class: 'pk-foot' });
+      const mng = h('button', { type: 'button', class: 'link-btn', text: 'Manage tags…' });
+      mng.onclick = () => { close(); openOrgDrawer('tags'); };
+      const done = h('button', { type: 'button', class: 'link-btn', text: 'Done' });
+      done.onclick = () => close();
+      foot.append(mng, done);
+      pop.append(search, list, foot);
+      root.append(btn, pop);
+      host.replaceChildren(root);
+
+      const paintVal = () => {
+        valBox.innerHTML = '';
+        if (!vals.length) {
+          valBox.append(h('span', { class: 'pk-ph', text: opts.placeholder || 'Add tags…' }));
+          return;
+        }
+        for (const tg of vals) {
+          const chip = makeTagChip(tg);
+          const x = h('span', { class: 'pk-chip-x', role: 'button', 'aria-label': `Remove #${tg}`, html: icon('i-x') });
+          x.onclick = (e) => { e.stopPropagation(); vals = vals.filter((v) => v !== tg); paintVal(); if (!pop.hidden) paintList(); opts.onChange?.(vals); };
+          chip.append(x);
+          valBox.append(chip);
+        }
+      };
+      const toggle = (tg) => {
+        if (vals.includes(tg)) vals = vals.filter((v) => v !== tg);
+        else vals = [...vals, tg];
+        paintVal(); paintList(); opts.onChange?.(vals);
+      };
+      const paintList = () => {
+        const q = search.value.trim().replace(/^#+/, '').toLowerCase();
+        const tags = lastMb?.tags || [];
+        list.innerHTML = '';
+        let exact = false;
+        for (const tg of tags) {
+          if (tg.name === q) exact = true;
+          if (q && !tg.name.includes(q)) continue;
+          const on = vals.includes(tg.name);
+          const opt = h('button', { type: 'button', class: `pk-opt${on ? ' on' : ''}` });
+          opt.innerHTML = `<span class="pk-ic" style="--c:${tg.color || '#6366f1'}"><span class="mb-tg-dot" style="--c:${tg.color || '#6366f1'}"></span></span><span class="pk-name mono"></span><small>${tg.count}</small>${on ? `<span class="pk-chk">${icon('i-check')}</span>` : ''}`;
+          opt.querySelector('.pk-name').textContent = `#${tg.name}`;
+          opt.onclick = () => toggle(tg.name);
+          list.append(opt);
+        }
+        if (q && !exact) {
+          const col = nextColor(tags.length + 2);
+          const cr = h('button', { type: 'button', class: 'pk-create' });
+          cr.innerHTML = `${icon('i-plus')}<span></span>`;
+          cr.querySelector('span').textContent = `Create tag "#${q}"`;
+          cr.onclick = async () => {
+            cr.disabled = true;
+            try {
+              const r = await api('/mailboxes/tags', { method: 'POST', body: JSON.stringify({ name: q, color: col }) });
+              if (!vals.includes(q)) vals = [...vals, q];
+              search.value = '';
+              renderMailboxes(r);
+              paintVal(); paintList(); opts.onChange?.(vals);
+            } catch (e) { msg($('mb-list-err'), e.message); }
+            finally { cr.disabled = false; }
+          };
+          list.append(cr);
+        }
+      };
+      const close = () => {
+        pop.hidden = true; root.classList.remove('open'); btn.setAttribute('aria-expanded', 'false');
+        if (openPickerClose === close) openPickerClose = null;
+      };
+      const open = () => {
+        if (openPickerClose && openPickerClose !== close) openPickerClose();
+        search.value = ''; paintList(); pop.hidden = false; root.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+        placePop(btn, pop);
+        openPickerClose = close;
+        setTimeout(() => search.focus(), 10);
+      };
+      btn.onclick = () => (pop.hidden ? open() : close());
+      search.oninput = paintList;
+      search.onkeydown = (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); (list.querySelector('.pk-create') || list.querySelector('.pk-opt'))?.click(); }
+      };
+      paintVal();
+      const inst = { get: () => [...vals], set: (arr) => { vals = [...(arr || [])]; paintVal(); }, refresh: () => { paintVal(); if (!pop.hidden) paintList(); } };
+      if (!opts.ephemeral) pickers.push(inst);
+      return inst;
+    };
+
+    // Mount pickers across all connect/import forms
+    const pkImportG = createGroupPicker($('mb-import-group-pk'));
+    const pkImportT = createTagsPicker($('mb-import-tags-pk'));
+    const pkFormG = createGroupPicker($('mb-group-pk'));
+    const pkFormT = createTagsPicker($('mb-tags-pk'));
+    const pkOlG = createGroupPicker($('ol-group-pk'));
+    const pkOlT = createTagsPicker($('ol-tags-pk'));
+    const pkMzpG = createGroupPicker($('mzp-group-pk'));
+    const pkMzpT = createTagsPicker($('mzp-tags-pk'));
+    const pkBulkG = createGroupPicker($('mb-bulk-group-pk'));
+    const pkBulkT = createTagsPicker($('mb-bulk-tags-pk'));
+
+    // ── Groups & Tags Manager Drawer (#org-drawer) ───────────────────────
+    const renderOrgDrawer = () => {
+      const seg = $('org-seg');
+      if (!seg) return;
+      seg.querySelectorAll('button').forEach((b) => {
+        const on = b.dataset.orgTab === orgTab;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      $('org-groups-pane').hidden = orgTab !== 'groups';
+      $('org-tags-pane').hidden = orgTab !== 'tags';
+
+      // Groups pane
+      const gp = $('org-groups-pane'); gp.innerHTML = '';
+      const groups = lastMb?.groups || [];
+      let gColor = orgEditGroup ? (orgEditGroup.color || '#10b981') : nextColor(groups.length);
+      let gIcon = orgEditGroup ? (orgEditGroup.icon || 'folder') : 'folder';
+      const gForm = h('form', { class: 'org-form' });
+      const gNameIn = h('input', { class: 'field', value: orgEditGroup ? orgEditGroup.name : '', placeholder: 'e.g. Ads, Clients, Work', maxlength: 48, required: true });
+      const gFld = h('label', { class: 'fld' }); gFld.append(h('span', { text: orgEditGroup ? `Edit group "${orgEditGroup.name}"` : 'New group' }), gNameIn);
+      const icGrid = h('div', { class: 'org-icons' });
+      const colRow = h('div', { class: 'org-colors' });
+      const gPrev = h('span', { class: 'mb-grp' });
+      const paintGPrev = () => {
+        gPrev.style.setProperty('--c', gColor);
+        gPrev.innerHTML = `${icon(`i-${gIcon}`)}<span></span>`;
+        gPrev.querySelector('span').textContent = gNameIn.value.trim() || 'Group preview';
+        icGrid.style.setProperty('--c', gColor);
+        icGrid.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.ic === gIcon));
+        colRow.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.col === gColor));
+      };
+      for (const ic of GROUP_ICONS) {
+        const b = h('button', { type: 'button', class: 'org-ic-btn', 'data-ic': ic, 'aria-label': ic, html: icon(`i-${ic}`) });
+        b.onclick = () => { gIcon = ic; paintGPrev(); };
+        icGrid.append(b);
+      }
+      for (const c of COLORS) {
+        const b = h('button', { type: 'button', class: 'org-swatch', 'data-col': c, 'aria-label': c });
+        b.style.setProperty('--c', c);
+        b.onclick = () => { gColor = c; paintGPrev(); };
+        colRow.append(b);
+      }
+      gNameIn.oninput = paintGPrev;
+      const gFoot = h('div', { class: 'org-form-foot' });
+      const gActs = h('div', { class: 'org-row-acts' });
+      if (orgEditGroup) {
+        const can = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Cancel' });
+        can.onclick = () => { orgEditGroup = null; renderOrgDrawer(); };
+        gActs.append(can);
+      }
+      gActs.append(h('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: orgEditGroup ? 'Save group' : 'Create group' }));
+      gFoot.append(h('div', { class: 'org-prev' }, gPrev), gActs);
+      gForm.append(gFld, icGrid, colRow, gFoot);
+      paintGPrev();
+      gForm.onsubmit = async (e) => {
+        e.preventDefault(); msg($('org-err'), '');
+        const name = gNameIn.value.trim(); if (!name) return;
+        try {
+          const res = orgEditGroup
+            ? await api('/mailboxes/groups', { method: 'PATCH', body: JSON.stringify({ from: orgEditGroup.name, to: name, color: gColor, icon: gIcon }) })
+            : await api('/mailboxes/groups', { method: 'POST', body: JSON.stringify({ name, color: gColor, icon: gIcon }) });
+          orgEditGroup = null;
+          renderMailboxes(res);
+          renderOrgDrawer();
+        } catch (err) { msg($('org-err'), err.message); }
+      };
+      gp.append(gForm);
+      const gList = h('div', { class: 'org-list' });
+      if (!groups.length) gList.append(h('div', { class: 'empty-note', text: 'No groups yet. Create your first group above.' }));
+      for (const g of groups) {
+        const row = h('div', { class: 'org-row' });
+        const m = h('div', { class: 'org-row-m' });
+        m.append(makeGroupChip(g.name), h('small', { text: `${g.count} mailbox${g.count === 1 ? '' : 'es'}` }));
+        const acts = h('div', { class: 'org-row-acts' });
+        const openB = iconBtn('i-inbox', 'Open group in reader');
+        openB.onclick = () => window.open(`/private#group:${encodeURIComponent(g.name)}`, '_blank', 'noopener');
+        const edB = iconBtn('i-edit', 'Edit group');
+        edB.onclick = () => { orgEditGroup = g; renderOrgDrawer(); };
+        const delB = iconBtn('i-trash', 'Delete group', 'danger');
+        delB.onclick = async () => {
+          const ok = await MZ.confirm({ title: `Delete group "${g.name}"?`, body: 'Mailboxes in this group will become ungrouped. No mail is deleted.', ok: 'Delete group', danger: true });
+          if (!ok) return;
+          try { renderMailboxes(await api(`/mailboxes/groups/${encodeURIComponent(g.name)}`, { method: 'DELETE' })); renderOrgDrawer(); }
+          catch (err) { msg($('org-err'), err.message); }
+        };
+        acts.append(openB, edB, delB);
+        row.append(m, acts);
+        gList.append(row);
+      }
+      gp.append(gList);
+
+      // Tags pane
+      const tp = $('org-tags-pane'); tp.innerHTML = '';
+      const tags = lastMb?.tags || [];
+      let tColor = orgEditTag ? (orgEditTag.color || '#6366f1') : nextColor(tags.length + 2);
+      const tForm = h('form', { class: 'org-form' });
+      const tNameIn = h('input', { class: 'field mono', value: orgEditTag ? orgEditTag.name : '', placeholder: 'e.g. vip, 2fa, us', maxlength: 32, required: true });
+      const tFld = h('label', { class: 'fld' }); tFld.append(h('span', { text: orgEditTag ? `Edit tag #${orgEditTag.name}` : 'New tag' }), tNameIn);
+      const tColRow = h('div', { class: 'org-colors' });
+      const tPrev = h('span', { class: 'mb-tg' });
+      const paintTPrev = () => {
+        const clean = tNameIn.value.trim().replace(/^#+/, '').toLowerCase() || 'tag-preview';
+        tPrev.style.setProperty('--c', tColor);
+        tPrev.innerHTML = '';
+        tPrev.append(h('span', { class: 'mb-tg-dot' }), h('span', { text: `#${clean}` }));
+        tColRow.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.col === tColor));
+      };
+      for (const c of COLORS) {
+        const b = h('button', { type: 'button', class: 'org-swatch', 'data-col': c, 'aria-label': c });
+        b.style.setProperty('--c', c);
+        b.onclick = () => { tColor = c; paintTPrev(); };
+        tColRow.append(b);
+      }
+      tNameIn.oninput = paintTPrev;
+      const tFoot = h('div', { class: 'org-form-foot' });
+      const tActs = h('div', { class: 'org-row-acts' });
+      if (orgEditTag) {
+        const can = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Cancel' });
+        can.onclick = () => { orgEditTag = null; renderOrgDrawer(); };
+        tActs.append(can);
+      }
+      tActs.append(h('button', { type: 'submit', class: 'btn btn-primary btn-sm', text: orgEditTag ? 'Save tag' : 'Create tag' }));
+      tFoot.append(h('div', { class: 'org-prev' }, tPrev), tActs);
+      tForm.append(tFld, tColRow, tFoot);
+      paintTPrev();
+      tForm.onsubmit = async (e) => {
+        e.preventDefault(); msg($('org-err'), '');
+        const name = tNameIn.value.trim().replace(/^#+/, '').toLowerCase(); if (!name) return;
+        try {
+          const res = orgEditTag
+            ? await api('/mailboxes/tags', { method: 'PATCH', body: JSON.stringify({ from: orgEditTag.name, to: name, color: tColor }) })
+            : await api('/mailboxes/tags', { method: 'POST', body: JSON.stringify({ name, color: tColor }) });
+          orgEditTag = null;
+          renderMailboxes(res);
+          renderOrgDrawer();
+        } catch (err) { msg($('org-err'), err.message); }
+      };
+      tp.append(tForm);
+      const tList = h('div', { class: 'org-list' });
+      if (!tags.length) tList.append(h('div', { class: 'empty-note', text: 'No tags yet. Create your first tag above.' }));
+      for (const tg of tags) {
+        const row = h('div', { class: 'org-row' });
+        const m = h('div', { class: 'org-row-m' });
+        m.append(makeTagChip(tg.name), h('small', { text: `${tg.count} mailbox${tg.count === 1 ? '' : 'es'}` }));
+        const acts = h('div', { class: 'org-row-acts' });
+        const openB = iconBtn('i-inbox', 'Open tag in reader');
+        openB.onclick = () => window.open(`/private#tag:${encodeURIComponent(tg.name)}`, '_blank', 'noopener');
+        const edB = iconBtn('i-edit', 'Edit tag');
+        edB.onclick = () => { orgEditTag = tg; renderOrgDrawer(); };
+        const delB = iconBtn('i-trash', 'Delete tag', 'danger');
+        delB.onclick = async () => {
+          const ok = await MZ.confirm({ title: `Delete tag "#${tg.name}"?`, body: 'This removes the tag from all mailboxes. No mail is deleted.', ok: 'Delete tag', danger: true });
+          if (!ok) return;
+          try { renderMailboxes(await api(`/mailboxes/tags/${encodeURIComponent(tg.name)}`, { method: 'DELETE' })); renderOrgDrawer(); }
+          catch (err) { msg($('org-err'), err.message); }
+        };
+        acts.append(openB, edB, delB);
+        row.append(m, acts);
+        tList.append(row);
+      }
+      tp.append(tList);
+    };
+    if ($('org-seg')) {
+      $('org-seg').querySelectorAll('button').forEach((b) => {
+        b.onclick = () => { orgTab = b.dataset.orgTab; orgEditGroup = null; orgEditTag = null; renderOrgDrawer(); };
+      });
+    }
 
     const updateMZPPickSummary = () => {
       const boxes = [...$('mzp-groups').querySelectorAll('input[type="checkbox"]')];
@@ -227,14 +640,13 @@
           method: 'POST',
           body: JSON.stringify({
             token: mzpDiscovered.token, base_url: mzpDiscovered.base_url, mailboxes,
-            group: $('mzp-group')?.value.trim() || '', tags: parseTags($('mzp-tags')?.value),
+            group: pkMzpG.get(), tags: pkMzpT.get(),
           }),
         });
         mzpDiscovered = null;
         $('mzp-token').value = '';
         $('mzp-url').value = '';
-        if ($('mzp-group')) $('mzp-group').value = '';
-        if ($('mzp-tags')) $('mzp-tags').value = '';
+        pkMzpG.set(''); pkMzpT.set([]);
         syncDrawerFooter();
         renderMailboxes(r);
         $('ways-drawer').close();
@@ -346,15 +758,14 @@
       try {
         const r = await api('/mailboxes/bulk', {
           method: 'POST',
-          body: JSON.stringify({ text, dry_run: false, group: $('mb-bulk-group')?.value.trim() || '', tags: parseTags($('mb-bulk-tags')?.value) }),
+          body: JSON.stringify({ text, dry_run: false, group: pkBulkG.get(), tags: pkBulkT.get() }),
         });
         bulkPreview = null;
         renderBulkResults(r, false);
         if (r.added > 0) renderMailboxes(r);
         if (r.added > 0 && r.added === (r.results || []).length) {
           $('mb-bulk-in').value = '';
-          if ($('mb-bulk-group')) $('mb-bulk-group').value = '';
-          if ($('mb-bulk-tags')) $('mb-bulk-tags').value = '';
+          pkBulkG.set(''); pkBulkT.set([]);
         }
         syncDrawerFooter();
       } catch (err) { msg($('mb-err'), err.message); }
@@ -375,7 +786,7 @@
       try {
         const r = await api('/mailboxes/import', {
           method: 'POST',
-          body: JSON.stringify({ text, group: $('mb-import-group')?.value.trim() || '', tags: parseTags($('mb-import-tags')?.value) }),
+          body: JSON.stringify({ text, group: pkImportG.get(), tags: pkImportT.get() }),
         });
         const box = $('mb-import-res'); box.hidden = false; box.innerHTML = '';
         const ok = r.results.filter((x) => x.ok).length;
@@ -392,8 +803,7 @@
         if (ok) renderMailboxes(r);
         if (ok && ok === r.results.length) {
           $('mb-import').value = '';
-          if ($('mb-import-group')) $('mb-import-group').value = '';
-          if ($('mb-import-tags')) $('mb-import-tags').value = '';
+          pkImportG.set(''); pkImportT.set([]);
           $('paste-drawer').close();
         }
       } catch (err) { msg($('mb-import-err'), err.message); }
@@ -415,10 +825,11 @@
       try {
         const r = await api('/mailboxes/import', {
           method: 'POST',
-          body: JSON.stringify({ text: `${email}|${cid}|${rt}`, group: $('ol-group')?.value.trim() || '', tags: parseTags($('ol-tags')?.value) }),
+          body: JSON.stringify({ text: `${email}|${cid}|${rt}`, group: pkOlG.get(), tags: pkOlT.get() }),
         });
         const x = r.results && r.results[0];
         if (!x || !x.ok) throw new Error((x && x.error) || 'Could not connect');
+        pkOlG.set(''); pkOlT.set([]);
         renderMailboxes(r); $('ol-form').reset(); $('ways-drawer').close();
       } catch (err) { msg($('mb-err'), err.message); }
       finally { btn.disabled = false; btn.classList.remove('busy'); }
@@ -429,8 +840,9 @@
       try {
         const r = await api('/mailboxes', { method: 'POST', body: JSON.stringify({ kind: mbKind, email: $('mb-email').value, password: $('mb-pass').value,
           host: $('mb-host').value, port: Number($('mb-port').value) || 993, username: $('mb-user').value, label: $('mb-label').value,
-          group: $('mb-group')?.value.trim() || '', tags: parseTags($('mb-tags')?.value) }) });
-        ['mb-email', 'mb-pass', 'mb-host', 'mb-user', 'mb-label', 'mb-group', 'mb-tags'].forEach((id) => { if ($(id)) $(id).value = ''; });
+          group: pkFormG.get(), tags: pkFormT.get() }) });
+        ['mb-email', 'mb-pass', 'mb-host', 'mb-user', 'mb-label'].forEach((id) => { if ($(id)) $(id).value = ''; });
+        pkFormG.set(''); pkFormT.set([]);
         renderMailboxes(r); $('ways-drawer').close();
       } catch (err) { msg($('mb-err'), err.message); }
       finally { btn.disabled = false; btn.classList.remove('busy'); }
@@ -477,14 +889,16 @@
       bar.innerHTML = '';
       bar.append(h('span', { class: 'mb-bulk-n', text: `${selectedIds.size} selected` }));
       const acts = h('div', { class: 'mb-bulk-acts' });
-      const grpIn = h('input', { class: 'field mb-bulk-in', list: 'mb-groups-dl', placeholder: 'Group name (empty=clear)' });
+      const grpHost = h('div', { class: 'mb-bulk-pk' });
+      const bulkGrpPk = createGroupPicker(grpHost, { small: true, ephemeral: true, placeholder: 'Pick group…' });
       const grpBtn = h('button', { type: 'button', class: 'btn btn-head btn-sm', text: 'Set group' });
-      grpBtn.onclick = () => runBulkAction({ action: 'group', group: grpIn.value.trim() });
-      const tagIn = h('input', { class: 'field mono mb-bulk-in', placeholder: 'tags: vip, 2fa' });
+      grpBtn.onclick = () => runBulkAction({ action: 'group', group: bulkGrpPk.get() });
+      const tagHost = h('div', { class: 'mb-bulk-pk' });
+      const bulkTagPk = createTagsPicker(tagHost, { small: true, ephemeral: true, placeholder: 'Pick tags…' });
       const addTagBtn = h('button', { type: 'button', class: 'btn btn-head btn-sm', text: '+ Tag' });
-      addTagBtn.onclick = () => { const ts = parseTags(tagIn.value); if (ts.length) runBulkAction({ action: 'add_tags', tags: ts }); };
+      addTagBtn.onclick = () => { const ts = bulkTagPk.get(); if (ts.length) runBulkAction({ action: 'add_tags', tags: ts }); };
       const rmTagBtn = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: '- Tag' });
-      rmTagBtn.onclick = () => { const ts = parseTags(tagIn.value); if (ts.length) runBulkAction({ action: 'remove_tags', tags: ts }); };
+      rmTagBtn.onclick = () => { const ts = bulkTagPk.get(); if (ts.length) runBulkAction({ action: 'remove_tags', tags: ts }); };
       const pauseBtn = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Pause' });
       pauseBtn.onclick = () => runBulkAction({ action: 'pause' });
       const resBtn = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Resume' });
@@ -498,7 +912,7 @@
       };
       const clrBtn = h('button', { type: 'button', class: 'link-btn', text: 'Clear' });
       clrBtn.onclick = () => { selectedIds.clear(); renderMailboxes(lastMb); };
-      acts.append(grpIn, grpBtn, tagIn, addTagBtn, rmTagBtn, pauseBtn, resBtn, syncBtn, delBtn, clrBtn);
+      acts.append(grpHost, grpBtn, tagHost, addTagBtn, rmTagBtn, pauseBtn, resBtn, syncBtn, delBtn, clrBtn);
       bar.append(acts);
     };
     const renderToolbar = (r, visible) => {
@@ -508,9 +922,6 @@
       tb.hidden = false;
       const groups = r.groups || [];
       const tags = r.tags || [];
-      // Populate datalist for group autocomplete across all forms
-      const dl = $('mb-groups-dl');
-      if (dl) { dl.innerHTML = ''; for (const g of groups) dl.append(h('option', { value: g.name })); }
       const hadFocus = document.activeElement?.id === 'mb-q';
       const curPos = hadFocus ? document.activeElement.selectionStart : null;
       tb.innerHTML = '';
@@ -578,6 +989,7 @@
       const validIds = new Set(r.mailboxes.map((m) => m.id));
       for (const id of [...selectedIds]) if (!validIds.has(id)) selectedIds.delete(id);
       window.dispatchEvent(new CustomEvent('mzinbox:mailboxes', { detail: r }));
+      pickers.forEach((p) => p.refresh());
       mbOutlook = r.outlook; setMbKind(mbKind);
       const room = r.room < 0 ? '' : ` · ${r.room} more allowed`;
       const gCount = (r.groups || []).length;
@@ -619,14 +1031,10 @@
         if (m.group || (m.tags && m.tags.length)) {
           const chips = h('div', { class: 'mb-chips' });
           if (m.group) {
-            const gBtn = h('button', { type: 'button', class: 'mb-grp', text: m.group });
-            gBtn.onclick = () => { mbFilter.group = mbFilter.group === m.group ? '' : m.group; renderMailboxes(lastMb); };
-            chips.append(gBtn);
+            chips.append(makeGroupChip(m.group, () => { mbFilter.group = mbFilter.group === m.group ? '' : m.group; renderMailboxes(lastMb); }));
           }
           for (const tg of (m.tags || [])) {
-            const tBtn = h('button', { type: 'button', class: 'mb-tg', text: `#${tg}` });
-            tBtn.onclick = () => { mbFilter.tag = mbFilter.tag === tg ? '' : tg; renderMailboxes(lastMb); };
-            chips.append(tBtn);
+            chips.append(makeTagChip(tg, () => { mbFilter.tag = mbFilter.tag === tg ? '' : tg; renderMailboxes(lastMb); }));
           }
           title.append(chips);
         }
@@ -662,10 +1070,12 @@
           const ed = h('form', { class: 'mb-edit-box' });
           const grid = h('div', { class: 'mb-edit-grid' });
           const lIn = h('input', { class: 'field', value: m.label || '', placeholder: 'e.g. Signups #1' });
-          const gIn = h('input', { class: 'field', list: 'mb-groups-dl', value: m.group || '', placeholder: 'e.g. Work, Ads' });
-          const tIn = h('input', { class: 'field mono', value: (m.tags || []).join(', '), placeholder: 'vip, 2fa, us' });
-          const mkF = (lbl, inp) => { const f = h('label', { class: 'fld' }); f.append(h('span', { text: lbl }), inp); return f; };
-          grid.append(mkF('Name / label', lIn), mkF('Group', gIn), mkF('Tags (comma-separated)', tIn));
+          const gHost = h('div', {});
+          const tHost = h('div', {});
+          const edGPk = createGroupPicker(gHost, { value: m.group || '', ephemeral: true });
+          const edTPk = createTagsPicker(tHost, { value: m.tags || [], ephemeral: true });
+          const mkF = (lbl, ctrl) => { const f = h('div', { class: 'fld' }); f.append(h('span', { text: lbl }), ctrl); return f; };
+          grid.append(mkF('Name / label', lIn), mkF('Group', gHost), mkF('Tags', tHost));
           const foot = h('div', { class: 'mb-edit-foot' });
           const cBtn = h('button', { type: 'button', class: 'btn btn-glass btn-sm', text: 'Cancel' });
           cBtn.onclick = () => { editingId = 0; renderMailboxes(lastMb); };
@@ -675,7 +1085,7 @@
           ed.onsubmit = async (e) => {
             e.preventDefault(); msg($('mb-list-err'), '');
             try {
-              const res = await api(`/mailboxes/${m.id}`, { method: 'PATCH', body: JSON.stringify({ label: lIn.value, group: gIn.value.trim(), tags: parseTags(tIn.value) }) });
+              const res = await api(`/mailboxes/${m.id}`, { method: 'PATCH', body: JSON.stringify({ label: lIn.value, group: edGPk.get(), tags: edTPk.get() }) });
               editingId = 0;
               renderMailboxes(res);
             } catch (err) { msg($('mb-list-err'), err.message); }

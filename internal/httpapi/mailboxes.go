@@ -71,28 +71,34 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 			writeErr(w, 500, "Couldn't read the mailboxes")
 			return
 		}
-		type facetCount struct {
-			Name  string `json:"name"`
-			Count int    `json:"count"`
-		}
-		gCounts := map[string]int{}
-		tCounts := map[string]int{}
+		gMeta := s.a.Store.MailboxGroupMetas(r.Context(), u.ID)
+		tMeta := s.a.Store.MailboxTagMetas(r.Context(), u.ID)
 		for _, m := range vs {
 			if m.Group != "" {
-				gCounts[m.Group]++
+				g, ok := gMeta[m.Group]
+				if !ok {
+					g = store.MailboxGroupMeta{Name: m.Group, Color: "#10b981", Icon: "folder"}
+				}
+				g.Count++
+				gMeta[m.Group] = g
 			}
 			for _, tg := range m.Tags {
-				tCounts[tg]++
+				tm, ok := tMeta[tg]
+				if !ok {
+					tm = store.MailboxTagMeta{Name: tg, Color: "#6366f1"}
+				}
+				tm.Count++
+				tMeta[tg] = tm
 			}
 		}
-		groups := make([]facetCount, 0, len(gCounts))
-		for k, n := range gCounts {
-			groups = append(groups, facetCount{Name: k, Count: n})
+		groups := make([]store.MailboxGroupMeta, 0, len(gMeta))
+		for _, g := range gMeta {
+			groups = append(groups, g)
 		}
 		sort.Slice(groups, func(i, j int) bool { return strings.ToLower(groups[i].Name) < strings.ToLower(groups[j].Name) })
-		tags := make([]facetCount, 0, len(tCounts))
-		for k, n := range tCounts {
-			tags = append(tags, facetCount{Name: k, Count: n})
+		tags := make([]store.MailboxTagMeta, 0, len(tMeta))
+		for _, tg := range tMeta {
+			tags = append(tags, tg)
 		}
 		sort.Slice(tags, func(i, j int) bool { return tags[i].Name < tags[j].Name })
 
@@ -732,10 +738,27 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 		}
 		listFor(w, r, u, map[string]any{"affected": affected})
 	}))
+	mux.HandleFunc("POST /api/me/mailboxes/groups", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		var in struct {
+			Name  string `json:"name"`
+			Color string `json:"color"`
+			Icon  string `json:"icon"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		if err := s.a.Store.SaveMailboxGroup(r.Context(), u.ID, in.Name, in.Color, in.Icon); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		listFor(w, r, u, nil)
+	}))
 	mux.HandleFunc("PATCH /api/me/mailboxes/groups", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
 		var in struct {
-			From string `json:"from"`
-			To   string `json:"to"`
+			From  string `json:"from"`
+			To    string `json:"to"`
+			Color string `json:"color"`
+			Icon  string `json:"icon"`
 		}
 		if !readJSON(w, r, &in) {
 			return
@@ -747,12 +770,82 @@ func (s *Server) mailboxRoutes(mux *http.ServeMux) {
 			return
 		}
 		s.a.Store.RenameMailboxGroup(r.Context(), u.ID, from, to)
+		if to != "" && (in.Color != "" || in.Icon != "") {
+			_ = s.a.Store.SaveMailboxGroup(r.Context(), u.ID, to, in.Color, in.Icon)
+		}
 		if u.PrivateDefault == "group:"+from {
 			if to != "" {
 				s.a.Store.UpdateUserPrivateDefault(r.Context(), u.ID, "group:"+to)
 			} else {
 				s.a.Store.UpdateUserPrivateDefault(r.Context(), u.ID, "all")
 			}
+		}
+		listFor(w, r, u, nil)
+	}))
+	mux.HandleFunc("DELETE /api/me/mailboxes/groups/{name}", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		name := store.NormalizeGroup(r.PathValue("name"))
+		if name == "" {
+			writeErr(w, 400, "Group name is required")
+			return
+		}
+		s.a.Store.DeleteMailboxGroup(r.Context(), u.ID, name)
+		if u.PrivateDefault == "group:"+name {
+			s.a.Store.UpdateUserPrivateDefault(r.Context(), u.ID, "all")
+		}
+		listFor(w, r, u, nil)
+	}))
+	mux.HandleFunc("POST /api/me/mailboxes/tags", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		var in struct {
+			Name  string `json:"name"`
+			Color string `json:"color"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		if err := s.a.Store.SaveMailboxTag(r.Context(), u.ID, in.Name, in.Color); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		listFor(w, r, u, nil)
+	}))
+	mux.HandleFunc("PATCH /api/me/mailboxes/tags", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		var in struct {
+			From  string `json:"from"`
+			To    string `json:"to"`
+			Color string `json:"color"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		fs := store.NormalizeTags([]string{in.From})
+		if len(fs) == 0 {
+			writeErr(w, 400, "Tag name is required")
+			return
+		}
+		ts := store.NormalizeTags([]string{in.To})
+		to := ""
+		if len(ts) > 0 {
+			to = ts[0]
+		}
+		s.a.Store.RenameMailboxTag(r.Context(), u.ID, fs[0], to, in.Color)
+		if u.PrivateDefault == "tag:"+fs[0] {
+			if to != "" {
+				s.a.Store.UpdateUserPrivateDefault(r.Context(), u.ID, "tag:"+to)
+			} else {
+				s.a.Store.UpdateUserPrivateDefault(r.Context(), u.ID, "all")
+			}
+		}
+		listFor(w, r, u, nil)
+	}))
+	mux.HandleFunc("DELETE /api/me/mailboxes/tags/{name}", mine(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		ts := store.NormalizeTags([]string{r.PathValue("name")})
+		if len(ts) == 0 {
+			writeErr(w, 400, "Tag name is required")
+			return
+		}
+		s.a.Store.DeleteMailboxTag(r.Context(), u.ID, ts[0])
+		if u.PrivateDefault == "tag:"+ts[0] {
+			s.a.Store.UpdateUserPrivateDefault(r.Context(), u.ID, "all")
 		}
 		listFor(w, r, u, nil)
 	}))

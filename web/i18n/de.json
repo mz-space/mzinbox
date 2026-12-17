@@ -402,5 +402,10 @@
   "ac.privdef.last": "Zuletzt geöffnet merken",
   "ac.privdef.grp": "Gruppe: {g}",
   "ac.privdef.tag": "Tag: #{t}",
-  "ac.privdef.mb": "Postfach: {e}"
+  "ac.privdef.mb": "Postfach: {e}",
+  "mb.org": "Gruppen & Tags",
+  "mb.org.title": "Gruppen & Tags",
+  "mb.org.sub": "Organisieren Sie Ihre Postfächer mit eigenen Symbolen, Farben und Tags.",
+  "mb.org.groups": "Gruppen",
+  "mb.org.tags": "Tags"
 }

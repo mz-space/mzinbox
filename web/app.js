@@ -318,8 +318,21 @@
         const dest = h('span', { class: 'row-to mono' });
         dest.textContent = m.mailbox_label ? `${m.mailbox_label} · ${m.mailbox_email}` : m.mailbox_email;
         meta.append(dest);
-        if (m.mailbox_group) meta.append(h('span', { class: 'row-grp', text: m.mailbox_group }));
-        for (const tg of (m.mailbox_tags || []).slice(0, 2)) meta.append(h('span', { class: 'row-tg', text: `#${tg}` }));
+        if (m.mailbox_group) {
+          const gm = privGroups.find((g) => g.name === m.mailbox_group);
+          const gb = h('span', { class: 'row-grp' });
+          gb.style.setProperty('--c', gm?.color || '#10b981');
+          gb.innerHTML = `${icon(`i-${gm?.icon || 'folder'}`)}<span></span>`;
+          gb.querySelector('span').textContent = m.mailbox_group;
+          meta.append(gb);
+        }
+        for (const tg of (m.mailbox_tags || []).slice(0, 2)) {
+          const tm = privTags.find((x) => x.name === tg);
+          const tb = h('span', { class: 'row-tg' });
+          tb.style.setProperty('--c', tm?.color || '#6366f1');
+          tb.append(h('span', { class: 'row-tg-dot' }), h('span', { text: `#${tg}` }));
+          meta.append(tb);
+        }
         li.querySelector('.subj-cell').append(meta);
       }
       const time = li.querySelector('.time'); time.textContent = ago(m.received_at); time.dateTime = new Date(m.received_at * 1000).toISOString();
@@ -672,8 +685,21 @@
         info.append(h('code', { class: 'mono', text: cur.email }));
         const sub = h('div', { class: 'priv-cur-meta' });
         if (cur.label) sub.append(h('span', { text: cur.label }));
-        if (cur.group) sub.append(h('span', { class: 'row-grp', text: cur.group }));
-        for (const tg of (cur.tags || [])) sub.append(h('span', { class: 'row-tg', text: `#${tg}` }));
+        if (cur.group) {
+          const gm = privGroups.find((g) => g.name === cur.group);
+          const gb = h('span', { class: 'row-grp' });
+          gb.style.setProperty('--c', gm?.color || '#10b981');
+          gb.innerHTML = `${icon(`i-${gm?.icon || 'folder'}`)}<span></span>`;
+          gb.querySelector('span').textContent = cur.group;
+          sub.append(gb);
+        }
+        for (const tg of (cur.tags || [])) {
+          const tm = privTags.find((x) => x.name === tg);
+          const tb = h('span', { class: 'row-tg' });
+          tb.style.setProperty('--c', tm?.color || '#6366f1');
+          tb.append(h('span', { class: 'row-tg-dot' }), h('span', { text: `#${tg}` }));
+          sub.append(tb);
+        }
         info.append(sub);
         left.append(info);
         const right = h('div', { class: 'priv-cur-r' });
@@ -686,30 +712,36 @@
         wrap.append(active);
       }
     }
-    // Row 1: All + Groups pills
+    // Row 1: All + Groups pills (with custom icon + colour)
     const tabs = h('div', { class: 'priv-tabs', role: 'tablist' });
-    const addTab = (label, count, active, onClick) => {
+    const addTab = (label, count, active, onClick, icName, color) => {
       const b = h('button', { type: 'button', class: `priv-tab${active ? ' on' : ''}`, role: 'tab', 'aria-selected': String(active) });
+      if (color) b.style.setProperty('--c', color);
+      if (icName) {
+        const icEl = h('span', { class: 'priv-tab-ic', html: icon(`i-${icName}`) });
+        b.append(icEl);
+      }
       b.append(h('span', { text: label }), h('small', { text: String(count) }));
       b.onclick = onClick;
       tabs.append(b);
     };
-    addTab(t('priv.all'), privMbs.length, privScope.mode === 'all', () => setPrivScope({ mode: 'all', group: '', tag: '', mbId: 0 }));
+    addTab(t('priv.all'), privMbs.length, privScope.mode === 'all', () => setPrivScope({ mode: 'all', group: '', tag: '', mbId: 0 }), 'inbox');
     for (const g of privGroups) {
-      addTab(g.name, g.count, privScope.mode === 'group' && privScope.group === g.name, () => setPrivScope({ mode: 'group', group: g.name, tag: '', mbId: 0 }));
+      addTab(g.name, g.count, privScope.mode === 'group' && privScope.group === g.name, () => setPrivScope({ mode: 'group', group: g.name, tag: '', mbId: 0 }), g.icon || 'folder', g.color || '#10b981');
     }
     const ungroupedN = privMbs.filter((m) => !m.group).length;
     if (privGroups.length > 0 && ungroupedN > 0) {
-      addTab(t('priv.ungrouped'), ungroupedN, privScope.mode === 'group' && privScope.group === '__ungrouped__', () => setPrivScope({ mode: 'group', group: '__ungrouped__', tag: '', mbId: 0 }));
+      addTab(t('priv.ungrouped'), ungroupedN, privScope.mode === 'group' && privScope.group === '__ungrouped__', () => setPrivScope({ mode: 'group', group: '__ungrouped__', tag: '', mbId: 0 }), 'folder');
     }
     wrap.append(tabs);
-    // Row 2: Tags chips (when any mailbox has tags)
+    // Row 2: Tags chips (when any mailbox or tag definition exists)
     if (privTags.length > 0) {
       const tRow = h('div', { class: 'priv-tags' });
       for (const tg of privTags) {
         const on = privScope.mode === 'tag' && privScope.tag === tg.name;
         const b = h('button', { type: 'button', class: `priv-tag${on ? ' on' : ''}`, 'aria-pressed': String(on) });
-        b.append(h('span', { text: `#${tg.name}` }), h('small', { text: String(tg.count) }));
+        b.style.setProperty('--c', tg.color || '#6366f1');
+        b.append(h('span', { class: 'row-tg-dot' }), h('span', { text: `#${tg.name}` }), h('small', { text: String(tg.count) }));
         b.onclick = () => setPrivScope(on ? { mode: 'all', group: '', tag: '', mbId: 0 } : { mode: 'tag', group: '', tag: tg.name, mbId: 0 });
         tRow.append(b);
       }

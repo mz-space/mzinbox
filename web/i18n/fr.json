@@ -402,5 +402,10 @@
   "ac.privdef.last": "Mémoriser la dernière vue",
   "ac.privdef.grp": "Groupe : {g}",
   "ac.privdef.tag": "Tag : #{t}",
-  "ac.privdef.mb": "Boîte : {e}"
+  "ac.privdef.mb": "Boîte : {e}",
+  "mb.org": "Groupes et étiquettes",
+  "mb.org.title": "Groupes et étiquettes",
+  "mb.org.sub": "Organisez vos boîtes avec des icônes, couleurs et étiquettes personnalisées.",
+  "mb.org.groups": "Groupes",
+  "mb.org.tags": "Étiquettes"
 }

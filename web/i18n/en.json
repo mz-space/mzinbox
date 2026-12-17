@@ -402,5 +402,10 @@
   "ac.privdef.last": "Remember last opened",
   "ac.privdef.grp": "Group: {g}",
   "ac.privdef.tag": "Tag: #{t}",
-  "ac.privdef.mb": "Mailbox: {e}"
+  "ac.privdef.mb": "Mailbox: {e}",
+  "mb.org": "Groups & tags",
+  "mb.org.title": "Groups & tags",
+  "mb.org.sub": "Organise your mailboxes with custom icons, colours and tags.",
+  "mb.org.groups": "Groups",
+  "mb.org.tags": "Tags"
 }

@@ -402,5 +402,10 @@
   "ac.privdef.last": "记住上次打开",
   "ac.privdef.grp": "分组：{g}",
   "ac.privdef.tag": "标签：#{t}",
-  "ac.privdef.mb": "邮箱：{e}"
+  "ac.privdef.mb": "邮箱：{e}",
+  "mb.org": "分组与标签",
+  "mb.org.title": "分组与标签",
+  "mb.org.sub": "使用自定义图标、颜色和标签来整理你的邮箱。",
+  "mb.org.groups": "分组",
+  "mb.org.tags": "标签"
 }

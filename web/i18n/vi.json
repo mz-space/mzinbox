@@ -402,5 +402,10 @@
   "ac.privdef.last": "Nhớ lần mở gần nhất",
   "ac.privdef.grp": "Nhóm: {g}",
   "ac.privdef.tag": "Tag: #{t}",
-  "ac.privdef.mb": "Hộp thư: {e}"
+  "ac.privdef.mb": "Hộp thư: {e}",
+  "mb.org": "Nhóm & thẻ",
+  "mb.org.title": "Quản lý nhóm & thẻ",
+  "mb.org.sub": "Sắp xếp hộp thư theo nhóm có biểu tượng, màu sắc riêng và gắn nhiều thẻ.",
+  "mb.org.groups": "Nhóm",
+  "mb.org.tags": "Thẻ"
 }

@@ -402,5 +402,10 @@
   "ac.privdef.last": "前回開いた表示を記憶",
   "ac.privdef.grp": "グループ: {g}",
   "ac.privdef.tag": "タグ: #{t}",
-  "ac.privdef.mb": "メールボックス: {e}"
+  "ac.privdef.mb": "メールボックス: {e}",
+  "mb.org": "グループとタグ",
+  "mb.org.title": "グループとタグ",
+  "mb.org.sub": "アイコン・カラー・タグでメールボックスを整理できます。",
+  "mb.org.groups": "グループ",
+  "mb.org.tags": "タグ"
 }
