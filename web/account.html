@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#06090d" />
+  <meta name="robots" content="noindex" />
+  <title>Account — MZInbox</title>
+  <meta name="description" content="Your MZInbox account." />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/hanken-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/app.css" />
+  <link rel="stylesheet" href="/mailboxes.css" />
+  <script src="/ui.js" data-prefetch="/api/me/addresses /api/me/keys /api/me/mailboxes"></script>
+  <script src="/auth.js" defer></script>
+  <script src="/mailboxes.js" defer></script>
+</head>
+<body class="has-tabbar">
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="/"><img class="logo" data-logo src="/favicon.svg" alt="" width="34" height="34" /><span data-brand>MZInbox</span></a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="/"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg><span data-i18n="nav.inbox">Inbox</span></a>
+        <a href="/private"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span data-i18n="nav.priv">Gmail &amp; Outlook</span></a>
+        <a href="/developers"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><span data-i18n="nav.dev">Developers</span></a>
+        <a href="/account" data-nav-account class="active" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span data-i18n="acct.account">Account</span></a>
+      </nav>
+      <div class="nav-right">
+        <div id="lang"></div>
+        <button type="button" class="icon-btn theme-toggle" data-theme-toggle data-tip="" data-tip-pos="bottom" aria-label="Toggle light / dark theme" data-i18n-aria="aria.theme">
+          <svg class="ic i-moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="ic i-sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+        </button>
+        <div id="acct" class="acct"></div>
+      </div>
+    </div>
+  </header>
+
+  <div class="page" id="page">
+  <main class="wrap auth-main acct-page loading" id="acct-main">
+    <section class="glass ring acct-hero">
+      <div class="acct-hero-av" id="ac-av" aria-hidden="true"></div>
+      <div class="acct-hero-t"><h1 id="ac-hello">Account</h1><p class="muted" id="ac-email"></p></div>
+      <div class="acct-head-acts">
+        <a class="btn btn-head" id="ac-admin" href="/admin" hidden><svg class="ic"><use href="#i-settings"/></svg><span data-i18n="acct.admin">Admin</span></a>
+        <button type="button" class="btn btn-head" id="ac-out"><svg class="ic"><use href="#i-logout"/></svg><span data-i18n="acct.signout">Sign out</span></button>
+        <a class="btn btn-primary acct-read" href="/private"><svg class="ic"><use href="#i-inbox"/></svg><span data-i18n="mb.read">Read mail</span></a>
+      </div>
+    </section>
+    <section class="glass panel acct-mb" id="mailboxes">
+      <div class="mb-sec-h">
+        <div><h2 data-i18n="mb.title">Mailboxes</h2><p class="small muted" id="mb-sum">Your own Gmail, Outlook, MZPanel or IMAP accounts, read privately. Only you can read them.</p></div>
+        <div class="mb-sec-acts">
+          <button type="button" class="btn btn-head accent" id="open-paste"><span class="btn-brands"><svg class="brand-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></svg><svg class="brand-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0078D4" d="M7.88 12.04q0 .45-.11.87-.1.41-.33.74-.22.33-.58.52-.37.2-.87.2t-.85-.2q-.35-.21-.57-.55-.22-.33-.33-.75-.1-.42-.1-.86t.1-.87q.1-.43.34-.76.22-.34.59-.54.36-.2.87-.2t.86.2q.35.21.57.55.22.34.31.77.1.43.1.88zM24 12v9.38q0 .46-.33.8-.33.32-.8.32H7.13q-.46 0-.8-.33-.32-.33-.32-.8V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h6.5V2.55q0-.44.3-.75.3-.3.75-.3h12.9q.44 0 .75.3.3.3.3.75V10.85l1.24.72h.01q.1.07.18.18.07.12.07.25zm-6-8.25v3h3v-3zm0 4.5v3h3v-3zm0 4.5v1.83l3.05-1.83zm-5.25-9v3h3.75v-3zm0 4.5v3h3.75v-3zm0 4.5v2.03l2.41 1.5 1.34-.8v-2.73zM9 3.75V6h2l.13.01.12.04v-2.3zM5.98 15.98q.9 0 1.6-.3.7-.32 1.19-.86.48-.55.73-1.28.25-.74.25-1.61 0-.83-.25-1.55-.24-.71-.71-1.24t-1.15-.83q-.68-.3-1.55-.3-.92 0-1.64.3-.71.3-1.2.85-.5.54-.75 1.3-.25.74-.25 1.63 0 .85.26 1.56.26.72.74 1.23.48.52 1.17.81.69.3 1.56.3zM7.5 21h12.39L12 16.08V17q0 .41-.3.7-.29.3-.7.3H7.5zm15-.13v-7.24l-5.9 3.54Z"/></svg></span><span data-i18n="mb.paste">Paste accounts</span></button>
+          <button type="button" class="btn btn-head" id="open-ways"><svg class="ic"><use href="#i-key"/></svg><span data-i18n="mb.ways">Other ways</span></button>
+        </div>
+      </div>
+      <p id="mb-list-err" class="error" role="alert" hidden></p>
+      <div id="mb-list" class="mb-list"></div>
+    </section>
+      <dialog class="dlg drawer" id="paste-drawer" aria-labelledby="paste-dt">
+        <div class="dlg-in drawer-in">
+          <button type="button" class="icon-btn plain dlg-x" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+          <div class="drawer-head mb-import-h">
+            <div class="mb-brands"><svg class="brand-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></svg><svg class="brand-ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0078D4" d="M7.88 12.04q0 .45-.11.87-.1.41-.33.74-.22.33-.58.52-.37.2-.87.2t-.85-.2q-.35-.21-.57-.55-.22-.33-.33-.75-.1-.42-.1-.86t.1-.87q.1-.43.34-.76.22-.34.59-.54.36-.2.87-.2t.86.2q.35.21.57.55.22.34.31.77.1.43.1.88zM24 12v9.38q0 .46-.33.8-.33.32-.8.32H7.13q-.46 0-.8-.33-.32-.33-.32-.8V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h6.5V2.55q0-.44.3-.75.3-.3.75-.3h12.9q.44 0 .75.3.3.3.3.75V10.85l1.24.72h.01q.1.07.18.18.07.12.07.25zm-6-8.25v3h3v-3zm0 4.5v3h3v-3zm0 4.5v1.83l3.05-1.83zm-5.25-9v3h3.75v-3zm0 4.5v3h3.75v-3zm0 4.5v2.03l2.41 1.5 1.34-.8v-2.73zM9 3.75V6h2l.13.01.12.04v-2.3zM5.98 15.98q.9 0 1.6-.3.7-.32 1.19-.86.48-.55.73-1.28.25-.74.25-1.61 0-.83-.25-1.55-.24-.71-.71-1.24t-1.15-.83q-.68-.3-1.55-.3-.92 0-1.64.3-.71.3-1.2.85-.5.54-.75 1.3-.25.74-.25 1.63 0 .85.26 1.56.26.72.74 1.23.48.52 1.17.81.69.3 1.56.3zM7.5 21h12.39L12 16.08V17q0 .41-.3.7-.29.3-.7.3H7.5zm15-.13v-7.24l-5.9 3.54Z"/></svg></div>
+            <div><h3 id="paste-dt">Paste your accounts</h3><p class="small">One account per line. Fields in any order, separated by spaces, tabs, commas or <code>|</code>. MZInbox recognises each one.</p></div>
+          </div>
+          <div class="drawer-body">
+            <textarea id="mb-import" class="field mb-import" rows="7" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="you@gmail.com  client_id.apps.googleusercontent.com  GOCSPX-secret  1//04refreshtoken&#10;you@outlook.com  d26d9b57-51c0-4ad4-933e-23e18d6d55b1  M.refreshtoken&#10;you@gmail.com  abcd efgh ijkl mnop   (app password)"></textarea>
+            <p class="small mb-legend"><b>Recognised:</b> email · Google client id (<code>…apps.googleusercontent.com</code>) + secret (<code>GOCSPX-…</code>) + refresh token (<code>1//…</code>) · Outlook client id (a GUID) + refresh token · or an app password. Lines starting with <code>#</code> are skipped.</p>
+            <div id="mb-import-res" class="mb-import-res" hidden></div>
+            <p id="mb-import-err" class="error" role="alert" hidden></p>
+          </div>
+          <div class="drawer-foot">
+            <button type="button" class="btn btn-glass" data-close>Cancel</button>
+            <button class="btn btn-primary" type="button" id="mb-import-go"><svg class="ic"><use href="#i-plus"/></svg>Import accounts</button>
+          </div>
+        </div>
+      </dialog>
+      <dialog class="dlg drawer" id="ways-drawer" aria-labelledby="ways-dt">
+        <div class="dlg-in drawer-in">
+          <button type="button" class="icon-btn plain dlg-x" data-close aria-label="Close" data-i18n-aria="dlg.close"><svg class="ic"><use href="#i-x"/></svg></button>
+          <div class="drawer-head drawer-thumb-h">
+            <div class="drawer-thumb" aria-hidden="true"><svg class="ic"><use href="#i-key"/></svg></div>
+            <div class="drawer-head-t">
+              <h3 id="ways-dt" data-i18n="mb.ways.title">Other ways to connect</h3>
+              <p class="small drawer-sub" data-i18n="mb.ways.sub">App password, Microsoft sign-in, MZPanel or bulk import.</p>
+            </div>
+          </div>
+          <div class="drawer-body">
+        <div class="mb-kind seg" id="mb-kind" role="radiogroup" aria-label="Account type" data-i18n-aria="mb.kind.aria">
+          <button type="button" data-kind="gmail" role="radio"><svg class="brand-ic gm" viewBox="0 0 24 24" aria-hidden="true"><path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></svg><span>Gmail</span></button>
+          <button type="button" data-kind="outlook" role="radio"><svg class="brand-ic ol" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0078D4" d="M7.88 12.04q0 .45-.11.87-.1.41-.33.74-.22.33-.58.52-.37.2-.87.2t-.85-.2q-.35-.21-.57-.55-.22-.33-.33-.75-.1-.42-.1-.86t.1-.87q.1-.43.34-.76.22-.34.59-.54.36-.2.87-.2t.86.2q.35.21.57.55.22.34.31.77.1.43.1.88zM24 12v9.38q0 .46-.33.8-.33.32-.8.32H7.13q-.46 0-.8-.33-.32-.33-.32-.8V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h6.5V2.55q0-.44.3-.75.3-.3.75-.3h12.9q.44 0 .75.3.3.3.3.75V10.85l1.24.72h.01q.1.07.18.18.07.12.07.25zm-6-8.25v3h3v-3zm0 4.5v3h3v-3zm0 4.5v1.83l3.05-1.83zm-5.25-9v3h3.75v-3zm0 4.5v3h3.75v-3zm0 4.5v2.03l2.41 1.5 1.34-.8v-2.73zM9 3.75V6h2l.13.01.12.04v-2.3zM5.98 15.98q.9 0 1.6-.3.7-.32 1.19-.86.48-.55.73-1.28.25-.74.25-1.61 0-.83-.25-1.55-.24-.71-.71-1.24t-1.15-.83q-.68-.3-1.55-.3-.92 0-1.64.3-.71.3-1.2.85-.5.54-.75 1.3-.25.74-.25 1.63 0 .85.26 1.56.26.72.74 1.23.48.52 1.17.81.69.3 1.56.3zM7.5 21h12.39L12 16.08V17q0 .41-.3.7-.29.3-.7.3H7.5zm15-.13v-7.24l-5.9 3.54Z"/></svg><span>Outlook</span></button>
+          <button type="button" data-kind="imap" role="radio"><svg class="ic sm"><use href="#i-server"/></svg><span data-i18n="mb.tab.imap">Other IMAP</span></button>
+          <button type="button" data-kind="mzpanel" role="radio"><svg class="brand-ic mzp" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="#FFC20E"/><path d="M6.5 15.5V9.5a2.75 2.75 0 0 1 5.5 0v6m0-6a2.75 2.75 0 0 1 5.5 0v6" fill="none" stroke="#0B1F4A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>MZPanel</span></button>
+          <button type="button" data-kind="bulk" role="radio"><svg class="ic sm"><use href="#i-upload"/></svg><span data-i18n="mb.tab.bulk">Bulk import</span></button>
+        </div>
+        <div class="mb-tab-head" id="mb-tab-head">
+          <div class="mb-tab-thumb" id="mb-tab-thumb" aria-hidden="true"></div>
+          <div class="mb-tab-t">
+            <b id="mb-tab-title"></b>
+            <p class="small" id="mb-tab-sub"></p>
+          </div>
+        </div>
+        <form id="mb-form" class="mb-form" autocomplete="off">
+          <div class="mb-grid">
+            <label class="fld"><span>Email address</span><input id="mb-email" class="field mono" name="mzi-mb-email" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="you@gmail.com" /></label>
+            <label class="fld"><span id="mb-pass-l">App password</span><input id="mb-pass" class="field mono secret-in" name="mzi-mb-secret" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="abcd efgh ijkl mnop" /></label>
+            <label class="fld imap-only"><span>IMAP server</span><input id="mb-host" class="field mono" placeholder="imap.example.com" /></label>
+            <label class="fld imap-only"><span>Port <small>SSL/TLS</small></span><input id="mb-port" class="field mono" type="number" value="993" /></label>
+            <label class="fld imap-only"><span>Username <small>if not the email</small></span><input id="mb-user" class="field mono" autocomplete="off" /></label>
+            <label class="fld"><span>Name <small>optional</small></span><input id="mb-label" class="field" autocomplete="off" placeholder="e.g. Signups #1" /></label>
+          </div>
+        </form>
+        <div id="mb-outlook" class="mb-outlook" hidden>
+          <div id="ms-ready" hidden>
+            <button type="button" class="btn btn-primary ms-btn" id="ms-go"><svg class="brand-ic ol" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0078D4" d="M7.88 12.04q0 .45-.11.87-.1.41-.33.74-.22.33-.58.52-.37.2-.87.2t-.85-.2q-.35-.21-.57-.55-.22-.33-.33-.75-.1-.42-.1-.86t.1-.87q.1-.43.34-.76.22-.34.59-.54.36-.2.87-.2t.86.2q.35.21.57.55.22.34.31.77.1.43.1.88zM24 12v9.38q0 .46-.33.8-.33.32-.8.32H7.13q-.46 0-.8-.33-.32-.33-.32-.8V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h6.5V2.55q0-.44.3-.75.3-.3.75-.3h12.9q.44 0 .75.3.3.3.3.75V10.85l1.24.72h.01q.1.07.18.18.07.12.07.25zm-6-8.25v3h3v-3zm0 4.5v3h3v-3zm0 4.5v1.83l3.05-1.83zm-5.25-9v3h3.75v-3zm0 4.5v3h3.75v-3zm0 4.5v2.03l2.41 1.5 1.34-.8v-2.73zM9 3.75V6h2l.13.01.12.04v-2.3zM5.98 15.98q.9 0 1.6-.3.7-.32 1.19-.86.48-.55.73-1.28.25-.74.25-1.61 0-.83-.25-1.55-.24-.71-.71-1.24t-1.15-.83q-.68-.3-1.55-.3-.92 0-1.64.3-.71.3-1.2.85-.5.54-.75 1.3-.25.74-.25 1.63 0 .85.26 1.56.26.72.74 1.23.48.52 1.17.81.69.3 1.56.3zM7.5 21h12.39L12 16.08V17q0 .41-.3.7-.29.3-.7.3H7.5zm15-.13v-7.24l-5.9 3.54Z"/></svg>Sign in with Microsoft</button>
+            <p class="small">You pick the account on Microsoft's page; MZInbox only gets read access to its mail over IMAP.</p>
+          </div>
+          <p id="ms-off" class="small muted" hidden data-i18n="mb.ol.off">Microsoft sign-in isn't set up on this site. Use a refresh token below.</p>
+          <div class="ol-sep"><span data-i18n="mb.ol.or">Or connect with a refresh token</span></div>
+          <form id="ol-form" class="mb-form ol-form" autocomplete="off">
+            <label class="fld"><span>Email</span><input id="ol-email" class="field" type="email" autocomplete="off" placeholder="you@outlook.com" /></label>
+            <label class="fld"><span>Client ID <small data-i18n="mb.ol.cid">Azure application (GUID)</small></span><input id="ol-cid" class="field mono" autocomplete="off" spellcheck="false" placeholder="d26d9b57-51c0-4ad4-933e-23e18d6d55b1" /></label>
+            <label class="fld"><span>Refresh token</span><textarea id="ol-rt" class="field mono" rows="3" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="M.C5_…"></textarea></label>
+            <p class="small muted" data-i18n="mb.ol.hint">Many accounts at once? Use Bulk import: email|client_id|refresh_token per line.</p>
+          </form>
+          <div id="ms-setup" hidden>
+            <p class="small"><b>One-time setup.</b> Microsoft no longer accepts passwords for IMAP, so MZInbox signs in with OAuth and needs its own app registration (free):</p>
+            <ol class="dns-steps">
+              <li>Open <a class="link" href="https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Azure portal → App registrations<svg class="ic xs"><use href="#i-external"/></svg></a> → <b>New registration</b>. Supported accounts: <b>Any Entra ID tenant + personal Microsoft accounts</b>.</li>
+              <li>Redirect URI: platform <b>Web</b>, value <span class="copy-in" id="ms-redirect"></span></li>
+              <li><b>API permissions</b> → <b>Add a permission</b> → tab <b>Microsoft APIs</b> → <b>Microsoft Graph</b> → <b>Delegated permissions</b>, then tick <code>IMAP.AccessAsUser.All</code> (group IMAP), <code>offline_access</code>, <code>openid</code> and <code>email</code> (group OpenId) → Add permissions. Type the names in the search box to find them.</li>
+              <li><b>Certificates &amp; secrets</b> → New client secret.</li>
+              <li>Set <code>MZINBOX_MS_CLIENT_ID</code> (Application ID) and <code>MZINBOX_MS_CLIENT_SECRET</code> on the server and restart.</li>
+            </ol>
+          </div>
+        </div>
+        <div id="mb-mzpanel" class="mb-mzpanel" hidden>
+          <form id="mzp-form" class="mzp-form" autocomplete="off">
+            <label class="fld"><span>API token <small>scope: mail:read</small></span><input id="mzp-token" class="field mono" type="password" name="mzi-mzp-token" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="mzp_…" /></label>
+            <label class="fld"><span>API base URL <small>optional</small></span><input id="mzp-url" class="field mono" type="url" name="mzi-mzp-url" autocomplete="off" spellcheck="false" placeholder="https://api.mzpanel.com" /></label>
+          </form>
+          <div id="mzp-pick" class="mzp-pick" hidden>
+            <div class="mzp-pick-bar">
+              <span class="small muted" id="mzp-pick-sum"></span>
+              <div class="mzp-pick-acts">
+                <button type="button" class="link-btn" id="mzp-toggle">Deselect all</button>
+                <button type="button" class="link-btn" id="mzp-back">Change token</button>
+              </div>
+            </div>
+            <div id="mzp-groups" class="mzp-groups"></div>
+          </div>
+        </div>
+        <div id="mb-bulk" class="mb-bulk" hidden>
+          <label class="fld mb-bulk-fld">
+            <span data-i18n="mb.bulk.label">Accounts (one per line)</span>
+            <textarea id="mb-bulk-in" class="field mb-import" rows="6" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="you@gmail.com|client_id.apps.googleusercontent.com|GOCSPX-secret|1//04refresh&#10;you@outlook.com|d26d9b57-51c0-4ad4-933e-23e18d6d55b1|M.C5_refresh&#10;you@gmail.com:abcdefghijklmnop&#10;you@example.com|password|imap.example.com:993&#10;mzp_api_token"></textarea>
+          </label>
+          <details class="mb-guide" open>
+            <summary>
+              <svg class="ic sm"><use href="#i-info"/></svg>
+              <span data-i18n="mb.bulk.guide">Supported formats</span>
+              <svg class="ic sm chev"><use href="#i-arrow"/></svg>
+            </summary>
+            <div class="mb-guide-list">
+              <div class="mb-guide-item"><b data-i18n="mb.bulk.f.gmail">Gmail OAuth</b><code>email|client_id|client_secret|refresh_token</code></div>
+              <div class="mb-guide-item"><b data-i18n="mb.bulk.f.outlook">Outlook OAuth</b><code>email|client_id|refresh_token</code></div>
+              <div class="mb-guide-item"><b data-i18n="mb.bulk.f.imap">IMAP app password</b><div class="mb-guide-codes"><code>email:app_password</code><span class="muted" data-i18n="mb.bulk.or">or</span><code>email|password|imap.host:993</code></div></div>
+              <div class="mb-guide-item"><b data-i18n="mb.bulk.f.mzp">MZPanel</b><div class="mb-guide-codes"><code>mzp_api_token</code><small class="muted" data-i18n="mb.bulk.f.mzp.note">One token line — pick mailboxes next</small></div></div>
+            </div>
+            <p class="small mb-guide-note" data-i18n="mb.bulk.sep">Also accepts spaces, tabs, commas, semicolons or colons. Lines starting with # are skipped.</p>
+          </details>
+          <div id="mb-bulk-res" class="mb-import-res" hidden></div>
+        </div>
+        <p id="mb-err" class="error" role="alert" hidden></p>
+          </div>
+          <div class="drawer-foot" id="ways-foot">
+            <button type="button" class="btn btn-glass" data-close data-i18n="dlg.cancel">Cancel</button>
+            <button class="btn btn-primary" type="submit" form="mb-form" id="mb-add"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="mb.connect">Connect</span></button>
+            <button class="btn btn-primary" type="submit" form="ol-form" id="ol-add" hidden><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="mb.connect">Connect</span></button>
+            <button class="btn btn-primary" type="submit" form="mzp-form" id="mzp-connect" hidden><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="mb.connect">Connect</span></button>
+            <button class="btn btn-primary" type="button" id="mzp-add" hidden><svg class="ic"><use href="#i-check"/></svg><span data-i18n="mb.mzp.add">Add selected</span></button>
+            <button class="btn btn-primary" type="button" id="mb-bulk-preview" hidden><svg class="ic"><use href="#i-search"/></svg><span data-i18n="mb.bulk.preview">Preview</span></button>
+            <button class="btn btn-primary" type="button" id="mb-bulk-import" hidden><svg class="ic"><use href="#i-plus"/></svg><span id="mb-bulk-import-t"></span></button>
+          </div>
+        </div>
+      </dialog>
+    <section class="glass panel acct-mb" id="addresses">
+      <div class="mb-sec-h">
+        <div><h2 data-i18n="ad.title">Addresses</h2><p class="small muted" id="ad-sum">Temp addresses you created while signed in. Make one private and only you can read it.</p></div>
+        <div class="mb-sec-acts"><a class="btn btn-head" href="/"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="ad.new">New address</span></a></div>
+      </div>
+      <p id="ad-err" class="error" role="alert" hidden></p>
+      <div id="ad-list" class="ad-list"></div>
+    </section>
+    <section class="glass panel acct-mb" id="keys">
+      <div class="mb-sec-h">
+        <div><h2 data-i18n="ky.title">API keys</h2><p class="small muted" id="ky-sum">Personal keys for the JSON API. They act as you and use your account's limits.</p></div>
+        <form class="ky-form" id="ky-form"><input id="ky-name" class="field" placeholder="Key name, e.g. CI" aria-label="Key name" data-i18n-ph="ky.name" autocomplete="off" /><button class="btn btn-head accent" type="submit"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="ky.create">Create key</span></button></form>
+      </div>
+      <div class="ky-secret" id="ky-secret" hidden>
+        <div class="ky-secret-t"><b data-i18n="ky.once">Copy your new key now — it won't be shown again.</b><code id="ky-secret-v"></code></div>
+        <button type="button" class="btn btn-primary btn-sm" id="ky-copy"><svg class="ic"><use href="#i-copy"/></svg><span data-i18n="a.codes.copy">Copy</span></button>
+      </div>
+      <p id="ky-err" class="error" role="alert" hidden></p>
+      <div id="ky-list" class="ad-list"></div>
+      <p class="small muted ky-docs"><span data-i18n="ky.docs">How to use them:</span> <a class="link" href="/developers#auth">Developers → Authentication</a></p>
+    </section>
+    <section class="glass panel acct-mb" id="settings">
+      <div class="mb-sec-h"><div><h2 data-i18n="ac.settings">Account settings</h2><p class="small muted" data-i18n="ac.settings.h">Your name, password and recovery codes.</p></div></div>
+      <div class="set-list">
+        <div class="set-row">
+          <span class="set-ic"><svg class="ic"><use href="#i-mail"/></svg></span>
+          <div class="set-l"><b data-i18n="a.email">Email</b><span id="ac-mail"></span></div>
+          <span class="set-tag" data-i18n="ac.signin.with">Used to sign in</span>
+        </div>
+        <form class="set-row" id="ac-profile" data-set>
+          <span class="set-ic"><svg class="ic"><use href="#i-user"/></svg></span>
+          <div class="set-l"><b data-i18n="a.name">Name</b><span id="ac-name-v"></span></div>
+          <div class="set-acts"><span class="ok-note" id="ac-profile-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span data-i18n="ac.saved">Saved</span></span><button type="button" class="btn btn-head btn-sm" data-set-open data-i18n="ac.edit">Edit</button></div>
+          <div class="set-body" hidden>
+            <div class="fld"><label for="ac-name" data-i18n="a.name">Name</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-user"/></svg><input id="ac-name" class="field" autocomplete="name" /></div></div>
+            <div class="set-foot"><button type="button" class="btn btn-glass btn-sm" data-set-close data-i18n="ac.cancel">Cancel</button><button class="btn btn-primary btn-sm" type="submit" data-i18n="ac.save">Save</button></div>
+          </div>
+        </form>
+        <form class="set-row" id="ac-pass" data-set>
+          <span class="set-ic"><svg class="ic"><use href="#i-lock"/></svg></span>
+          <div class="set-l"><b data-i18n="ac.password">Password</b><span class="set-dots">••••••••••</span></div>
+          <div class="set-acts"><span class="ok-note" id="ac-pass-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span data-i18n="ac.changed">Changed</span></span><button type="button" class="btn btn-head btn-sm" data-set-open data-i18n="ac.change.open">Change</button></div>
+          <div class="set-body" hidden>
+            <div class="set-2">
+              <div class="fld"><label for="ac-cur" data-i18n="ac.current">Current password</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-lock"/></svg><input id="ac-cur" class="field" type="password" autocomplete="current-password" required /></div></div>
+              <div class="fld"><label for="ac-new" data-i18n="a.newpass">New password</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-key"/></svg><input id="ac-new" class="field" type="password" autocomplete="new-password" minlength="10" required /></div><small class="pw-hint" data-i18n="ac.pass.h">At least 10 characters. Other devices are signed out.</small></div>
+            </div>
+            <div class="set-foot"><button type="button" class="btn btn-glass btn-sm" data-set-close data-i18n="ac.cancel">Cancel</button><button class="btn btn-primary btn-sm" type="submit" data-i18n="ac.change">Change password</button></div>
+          </div>
+        </form>
+        <div class="set-row">
+          <span class="set-ic"><svg class="ic"><use href="#i-shield"/></svg></span>
+          <div class="set-l"><b data-i18n="ac.recovery">Recovery codes</b><span id="ac-rc-left"></span></div>
+          <div class="set-acts"><button class="btn btn-head btn-sm" type="button" id="ac-rc-new" data-i18n="ac.recovery.new">Create new codes</button></div>
+          <p class="small muted set-note" data-i18n="ac.recovery.h">Each code resets your password once if you forget it. Keep them somewhere safe.</p>
+          <div id="ac-codes" class="codes set-codes" hidden></div>
+        </div>
+      </div>
+    </section>
+    <p id="auth-err" class="error" role="alert" hidden></p>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <a class="brand" href="/"><img class="logo" data-logo src="/favicon.svg" alt="" width="28" height="28" /><span data-brand>MZInbox</span></a>
+      <nav class="foot-links" aria-label="Footer">
+        <a href="/" data-i18n="nav.inbox">Inbox</a><a href="/private" data-i18n="nav.priv">Gmail &amp; Outlook</a><a href="/developers" data-i18n="nav.dev">Developers</a><a href="/developers#endpoints" data-i18n="foot.api">JSON API</a>
+      </nav>
+      <p class="fnote" data-foot-note hidden></p>
+      <p class="foot-copy">© <span data-year></span> <span data-brand>MZInbox</span> · <span data-i18n="foot.ro">Receive-only · never sends</span> · <span data-i18n="foot.auto">Mail deletes itself</span></p>
+      <p class="foot-credit"><span data-i18n="foot.by">Developed by</span> <a href="https://github.com/mz-space" target="_blank" rel="noopener">MZ Space</a> · <span data-i18n="foot.also">Also by us:</span> <a href="https://mzpanel.com" target="_blank" rel="noopener">MZPanel</a></p>
+    </div>
+  </footer>
+  </div>
+</body>
+</html>

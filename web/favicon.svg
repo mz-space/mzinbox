@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="MZInbox">
+<title>MZInbox</title>
+<!-- Favicon version: the back layer turns white when the OS/browser is dark. Use mz-logo.svg / mz-logo-dark.svg inside pages. Official MZ mascot v1 (2026-11-23, proportions B): rounded tile tilted 35deg with a navy back layer (30 on the upper-left edge, 12 on the upper-right); round m head (stroke 50); eyes = dot (left) + z (right); code-tag mouth (stroke 20). -->
+<defs>
+<rect id="mz-tile" x="88.8" y="93.5" width="352" height="352" rx="96" transform="rotate(35 264.8 269.5)"/>
+</defs>
+<style>@media (prefers-color-scheme: dark){.mz-back{fill:#FFFFFF}}</style>
+<use class="mz-back" href="#mz-tile" x="-17.7" y="-27.0" fill="#0B1F4A"/>
+<use href="#mz-tile" fill="#FFC20E"/>
+<g transform="translate(266.8 292.0) scale(0.97)">
+<path d="M-116,-27V-52A58,58 0 0 1 0,-52A58,58 0 0 1 116,-52V-27M0,-52V-27" fill="none" stroke="#FFFFFF" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="-58" cy="-40" rx="22" ry="31" fill="#0B1F4A"/>
+<circle cx="-52" cy="-52" r="7.5" fill="#FFFFFF"/>
+<ellipse cx="58" cy="-40" rx="22" ry="31" fill="#0B1F4A"/>
+<path d="M50.5,-54.5H65.5L50.5,-39.5H65.5" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(0 56) scale(1.12) translate(0 -54)" fill="none" stroke="#0B1F4A" stroke-width="17.86" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-34,32L-56,52L-34,72"/>
+<path d="M34,32L56,52L34,72"/>
+<path d="M10,28L-10,76"/>
+</g>
+</g>
+</svg>

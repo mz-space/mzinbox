@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#06090d" />
+  <meta name="robots" content="noindex" />
+  <title>Sign in — MZInbox</title>
+  <meta name="description" content="Sign in or create an MZInbox account." />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/hanken-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/app.css" />
+  <script src="/ui.js"></script>
+  <script src="/auth.js" defer></script>
+</head>
+<body class="has-tabbar">
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="/"><img class="logo" data-logo src="/favicon.svg" alt="" width="34" height="34" /><span data-brand>MZInbox</span></a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="/"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg><span data-i18n="nav.inbox">Inbox</span></a>
+        <a href="/private"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span data-i18n="nav.priv">Gmail &amp; Outlook</span></a>
+        <a href="/developers"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><span data-i18n="nav.dev">Developers</span></a>
+        <a href="/account" data-nav-account hidden><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span data-i18n="acct.account">Account</span></a>
+      </nav>
+      <div class="nav-right">
+        <div id="lang"></div>
+        <button type="button" class="icon-btn theme-toggle" data-theme-toggle data-tip="" data-tip-pos="bottom" aria-label="Toggle light / dark theme" data-i18n-aria="aria.theme">
+          <svg class="ic i-moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="ic i-sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+        </button>
+        <div id="acct" class="acct"></div>
+      </div>
+    </div>
+  </header>
+
+  <div class="page" id="page">
+  <main class="wrap auth-main">
+    <section class="auth-wrap">
+      <div class="glass ring auth-card">
+        <div class="auth-head">
+          <span class="auth-logo"><img data-logo src="/favicon.svg" alt="" width="40" height="40" /></span>
+          <h1 id="auth-title" data-i18n="a.signin.t">Sign in</h1>
+          <p class="muted" id="auth-lead" data-i18n="a.signin.l">Welcome back. Your mailboxes and API keys are waiting.</p>
+        </div>
+
+        <div class="seg auth-tabs" id="auth-tabs" role="tablist">
+          <button type="button" role="tab" data-go="signin" data-i18n="a.signin.b">Sign in</button>
+          <button type="button" role="tab" data-go="signup" data-i18n="a.signup.b">Create account</button>
+        </div>
+
+        <form id="f-signin" class="auth-form">
+          <div class="fld"><label for="si-email" data-i18n="a.email">Email</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-mail"/></svg><input id="si-email" class="field" type="email" autocomplete="username" placeholder="you@example.com" required /></div></div>
+          <div class="fld"><div class="fld-h"><label for="si-pass" data-i18n="a.pass">Password</label><button type="button" class="link-btn" data-go="forgot" data-i18n="a.to.forgot">Forgot password?</button></div><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-lock"/></svg><input id="si-pass" class="field" type="password" autocomplete="current-password" required /></div></div>
+          <button class="btn btn-primary" type="submit"><span data-i18n="a.signin.b">Sign in</span><svg class="ic btn-ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        </form>
+
+        <form id="f-signup" class="auth-form" hidden>
+          <div class="fld"><label for="su-name"><span data-i18n="a.name">Name</span> <small data-i18n="a.opt">optional</small></label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-user"/></svg><input id="su-name" class="field" autocomplete="name" /></div></div>
+          <div class="fld"><label for="su-email" data-i18n="a.email">Email</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-mail"/></svg><input id="su-email" class="field" type="email" autocomplete="username" placeholder="you@example.com" required /></div></div>
+          <div class="fld"><label for="su-pass" data-i18n="a.pass">Password</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-lock"/></svg><input id="su-pass" class="field" type="password" autocomplete="new-password" minlength="10" required /></div><small class="pw-hint" data-i18n="a.pass.h">At least 10 characters.</small></div>
+          <button class="btn btn-primary" type="submit"><span data-i18n="a.signup.b">Create account</span><svg class="ic btn-ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        </form>
+
+        <form id="f-mail" class="auth-form" hidden>
+          <div class="fld"><label for="ml-email" data-i18n="a.email">Email</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-mail"/></svg><input id="ml-email" class="field" type="email" autocomplete="username" placeholder="you@example.com" required /></div></div>
+          <button class="btn btn-primary" type="submit"><span data-i18n="a.mail.b">Email me a link</span></button>
+          <p class="ok-line" id="ml-ok" hidden data-i18n="a.mail.sent">If that email has an account, a reset link is on its way. It works once, for 1 hour.</p>
+          <div class="auth-links"><button type="button" class="link-btn" data-go="forgot" data-i18n="a.to.code">Use a recovery code</button><button type="button" class="link-btn back" data-go="signin"><svg class="ic"><use href="#i-back"/></svg><span data-i18n="a.back">Back to sign in</span></button></div>
+        </form>
+
+        <form id="f-forgot" class="auth-form" hidden>
+          <div class="fld"><label for="fg-email" data-i18n="a.email">Email</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-mail"/></svg><input id="fg-email" class="field" type="email" autocomplete="username" placeholder="you@example.com" required /></div></div>
+          <div class="fld"><label for="fg-code" data-i18n="a.code">Recovery code</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-key"/></svg><input id="fg-code" class="field mono" autocomplete="off" spellcheck="false" placeholder="abcd-efgh" required /></div></div>
+          <div class="fld"><label for="fg-pass" data-i18n="a.newpass">New password</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-lock"/></svg><input id="fg-pass" class="field" type="password" autocomplete="new-password" minlength="10" required /></div><small class="pw-hint" data-i18n="a.pass.h">At least 10 characters.</small></div>
+          <button class="btn btn-primary" type="submit"><span data-i18n="a.setpass">Set new password</span></button>
+          <p class="small muted auth-note" id="fg-help" data-i18n="a.forgot.h">Lost your recovery codes too? Ask the site admin for a reset link.</p>
+          <div class="auth-links"><button type="button" class="link-btn" id="fg-mail" data-go="mail" data-i18n="a.to.mail" hidden>Email me a link instead</button><button type="button" class="link-btn back" data-go="signin"><svg class="ic"><use href="#i-back"/></svg><span data-i18n="a.back">Back to sign in</span></button></div>
+        </form>
+
+        <form id="f-reset" class="auth-form" hidden>
+          <div class="fld"><label for="rs-pass" data-i18n="a.newpass">New password</label><div class="inp"><svg class="ic inp-ic" aria-hidden="true"><use href="#i-lock"/></svg><input id="rs-pass" class="field" type="password" autocomplete="new-password" minlength="10" required /></div><small class="pw-hint" data-i18n="a.pass.h">At least 10 characters.</small></div>
+          <button class="btn btn-primary" type="submit"><span data-i18n="a.setpass">Set new password</span></button>
+        </form>
+
+        <div id="codes-view" class="auth-form" hidden>
+          <div class="codes" id="codes"></div>
+          <div class="codes-acts"><button type="button" class="btn btn-glass" id="codes-copy"><svg class="ic"><use href="#i-copy"/></svg><span data-i18n="a.codes.copy">Copy</span></button><button type="button" class="btn btn-glass" id="codes-dl"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="a.codes.dl">Download</span></button></div>
+          <label class="check"><input type="checkbox" id="codes-ok" /> <span data-i18n="a.codes.saved">I saved these codes somewhere safe</span></label>
+          <button class="btn btn-primary" type="button" id="codes-go" disabled><span data-i18n="a.continue">Continue</span></button>
+        </div>
+
+        <p id="auth-err" class="error" role="alert" hidden></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <a class="brand" href="/"><img class="logo" data-logo src="/favicon.svg" alt="" width="28" height="28" /><span data-brand>MZInbox</span></a>
+      <nav class="foot-links" aria-label="Footer">
+        <a href="/" data-i18n="nav.inbox">Inbox</a><a href="/private" data-i18n="nav.priv">Gmail &amp; Outlook</a><a href="/developers" data-i18n="nav.dev">Developers</a><a href="/developers#endpoints" data-i18n="foot.api">JSON API</a>
+      </nav>
+      <p class="fnote" data-foot-note hidden></p>
+      <p class="foot-copy">© <span data-year></span> <span data-brand>MZInbox</span> · <span data-i18n="foot.ro">Receive-only · never sends</span> · <span data-i18n="foot.auto">Mail deletes itself</span></p>
+      <p class="foot-credit"><span data-i18n="foot.by">Developed by</span> <a href="https://github.com/mz-space" target="_blank" rel="noopener">MZ Space</a> · <span data-i18n="foot.also">Also by us:</span> <a href="https://mzpanel.com" target="_blank" rel="noopener">MZPanel</a></p>
+    </div>
+  </footer>
+  </div>
+</body>
+</html>

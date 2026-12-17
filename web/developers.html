@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#06090d" />
+  <title>Developers — MZInbox</title>
+  <meta name="description" content="A small JSON API for disposable inboxes: create an address, poll for mail, read codes and links, download attachments." />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/hanken-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/app.css" />
+  <script src="/ui.js"></script>
+  <script src="/developers.js" defer></script>
+</head>
+<body class="has-tabbar">
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="/"><img class="logo" data-logo src="/favicon.svg" alt="" width="34" height="34" /><span data-brand>MZInbox</span></a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="/"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg><span data-i18n="nav.inbox">Inbox</span></a>
+        <a href="/private"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span data-i18n="nav.priv">Gmail &amp; Outlook</span></a>
+        <a href="/developers" class="active" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><span data-i18n="nav.dev">Developers</span></a>
+        <a href="/account" data-nav-account hidden><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span data-i18n="acct.account">Account</span></a>
+      </nav>
+      <div class="nav-right">
+        <div id="lang"></div>
+        <button type="button" class="icon-btn theme-toggle" data-theme-toggle data-tip="" data-tip-pos="bottom" aria-label="Toggle light / dark theme" data-i18n-aria="aria.theme">
+          <svg class="ic i-moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="ic i-sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+        </button>
+        <div id="acct" class="acct"></div>
+      </div>
+    </div>
+  </header>
+
+  <div class="page" id="page">
+  <main class="wrap">
+    <section class="dev-hero">
+      <div class="dev-hero-copy">
+        <span class="eyebrow"><span class="dot"></span><span data-i18n="d.eyebrow">JSON API · no SDK needed</span></span>
+        <h1><span data-i18n="d.t1">Temporary inboxes</span> <span class="shine" data-i18n="d.t2">for your tests.</span></h1>
+        <p class="lead" data-i18n="d.lead">Create an address, sign up with it in your end-to-end test, then poll the inbox for the one-time code or confirm link. Codes and links are already extracted for you.</p>
+        <div class="base-pill">
+          <span class="bp-tag"><span class="dot"></span><span data-i18n="d.base">Base URL</span></span>
+          <code id="base"></code>
+          <button class="bp-copy" type="button" data-copy-base data-tip="" aria-label="Copy" data-i18n-aria="copy"><svg class="ic"><use href="#i-copy"/></svg></button>
+        </div>
+        <ul class="proof left">
+          <li><svg class="ic"><use href="#i-zap"/></svg><span data-i18n="d.p1">No key needed</span></li>
+          <li><svg class="ic"><use href="#i-key"/></svg><span data-i18n="d.p2">Codes pre-extracted</span></li>
+          <li><svg class="ic"><use href="#i-shield"/></svg><span data-i18n="d.p3">Private sites via API key</span></li>
+        </ul>
+      </div>
+      <div class="term" aria-hidden="true">
+        <div class="term-h"><i></i><i></i><i></i><span>bash — e2e-test.sh</span></div>
+        <div class="term-b" id="term"></div>
+      </div>
+    </section>
+
+    <div class="dev-grid">
+      <nav class="toc" id="toc" aria-label="On this page">
+        <h4 data-i18n="d.toc">On this page</h4>
+        <a href="#quick" data-i18n="d.s.quick">Quick start</a>
+        <a href="#auth" data-i18n="d.s.auth">Authentication</a>
+        <a href="#limits" data-i18n="d.s.limits">Rate limits</a>
+        <a href="#endpoints" data-i18n="d.s.endpoints">Endpoints</a>
+        <a href="#address" data-i18n="d.s.address">Create an address</a>
+        <a href="#inbox" data-i18n="d.s.inbox">List messages</a>
+        <a href="#message" data-i18n="d.s.message">Read a message</a>
+        <a href="#files" data-i18n="d.s.files">Raw, files, delete</a>
+        <a href="#private" data-i18n="d.s.private">Private addresses</a>
+        <a href="#wait" data-i18n="d.s.wait">Wait for a code</a>
+        <a href="#errors" data-i18n="d.s.errors">Errors</a>
+      </nav>
+
+      <div class="doc">
+        <section id="quick">
+          <h2 data-i18n="d.s.quick">Quick start</h2>
+          <p data-i18n="d.quick.p">Three calls cover most tests: create an address, use it, then read the inbox. Every response is JSON; times are Unix seconds.</p>
+          <div class="cards3">
+            <div class="glass mini"><svg class="ic"><use href="#i-plus"/></svg><b data-i18n="d.q1.t">1 · Create</b><p data-i18n="d.q1.d">POST /api/address returns a fresh random address (or the name you ask for).</p></div>
+            <div class="glass mini"><svg class="ic"><use href="#i-mail"/></svg><b data-i18n="d.q2.t">2 · Use it</b><p data-i18n="d.q2.d">Type it into the sign-up form of the app you are testing.</p></div>
+            <div class="glass mini"><svg class="ic"><use href="#i-key"/></svg><b data-i18n="d.q3.t">3 · Read the code</b><p data-i18n="d.q3.d">GET /api/inbox/{address} until a message with a code or link shows up.</p></div>
+          </div>
+        </section>
+
+        <section id="auth">
+          <h2 data-i18n="d.s.auth">Authentication</h2>
+          <p data-i18n="d.auth.p1">No key is needed. Anonymous calls are rate-limited per IP address, the same limits the website uses. Signed in (with a free account), you get your account's higher limits.</p>
+          <p data-i18n="d.auth.p2">For CI and heavier use, create a personal API key in your account (Account → API keys). A key has its own per-minute budget, acts as you (it can read your private addresses) and keeps working when the site is set to private. Send it in either header:</p>
+          <div class="code" data-sample="auth"></div>
+          <div class="callout"><svg class="ic"><use href="#i-info"/></svg><span data-i18n="d.auth.note">Keys start with mzt_ and are shown once when created. Keep them out of client-side code: anyone holding your key can read the public inboxes and your private addresses within its rate limit.</span></div>
+        </section>
+
+        <section id="limits">
+          <h2 data-i18n="d.s.limits">Rate limits</h2>
+          <p data-i18n="d.lim.p">Limits depend on who is calling. These are this site's current values; GET /api/config returns them as limits.</p>
+          <div class="glass tbl-wrap">
+            <table class="etable limits">
+              <thead><tr><th data-i18n="d.lim.who">Caller</th><th data-i18n="d.lim.new">New addresses / hour</th><th data-i18n="d.lim.reads">Reads / minute</th></tr></thead>
+              <tbody id="lim-rows"></tbody>
+            </table>
+          </div>
+          <p class="small muted" data-i18n="d.lim.note">Anonymous limits count per IP address. A personal API key has one budget per minute for every call it makes. Over the limit the API answers 429; wait a little and retry.</p>
+        </section>
+
+        <section id="endpoints">
+          <h2 data-i18n="d.s.endpoints">Endpoints</h2>
+          <p data-i18n="d.ep.p">Paths are relative to the base URL. {address} is the full address, e.g. name@domain.</p>
+          <div class="glass tbl-wrap">
+            <table class="etable">
+              <thead><tr><th data-i18n="d.col.method">Method</th><th data-i18n="d.col.path">Path</th><th data-i18n="d.col.desc">Description</th></tr></thead>
+              <tbody>
+                <tr><td><span class="m get">GET</span></td><td class="path"><a href="#config">/api/config</a></td><td data-i18n="d.ep.config">Site name, domains, message lifetime, name rules</td></tr>
+                <tr><td><span class="m post">POST</span></td><td class="path"><a href="#address">/api/address</a></td><td data-i18n="d.ep.address">Create an address (random or chosen name)</td></tr>
+                <tr><td><span class="m get">GET</span></td><td class="path"><a href="#inbox">/api/inbox/{address}</a></td><td data-i18n="d.ep.inbox">Messages, newest first, with code and link</td></tr>
+                <tr><td><span class="m get">GET</span></td><td class="path"><a href="#message">/api/inbox/{address}/{id}</a></td><td data-i18n="d.ep.message">One message: headers, text, HTML, files</td></tr>
+                <tr><td><span class="m get">GET</span></td><td class="path"><a href="#files">…/{id}/raw</a></td><td data-i18n="d.ep.raw">The original message as .eml</td></tr>
+                <tr><td><span class="m get">GET</span></td><td class="path"><a href="#files">…/{id}/file/{n}</a></td><td data-i18n="d.ep.file">Download attachment n (0-based)</td></tr>
+                <tr><td><span class="m del">DELETE</span></td><td class="path"><a href="#files">…/{id}</a></td><td data-i18n="d.ep.delete">Delete one message</td></tr>
+                <tr><td><span class="m post">PUT</span></td><td class="path"><a href="#files">…/{id}/pin</a></td><td data-i18n="d.ep.pin">Keep a message past the normal lifetime (DELETE to unpin)</td></tr>
+                <tr><td><span class="m get">GET</span></td><td class="path"><a href="#files">/api/inbox/{address}/qr.svg</a></td><td data-i18n="d.ep.qr">QR code that opens this inbox on a phone</td></tr>
+                <tr><td><span class="m get">GET</span></td><td class="path"><a href="#private">/api/me/addresses</a></td><td data-i18n="d.ep.mine">Your address history (account or personal key)</td></tr>
+                <tr><td><span class="m post">PATCH</span></td><td class="path"><a href="#private">/api/me/addresses/{address}</a></td><td data-i18n="d.ep.mineSet">Make one of your addresses private or public</td></tr>
+                <tr><td><span class="m del">DELETE</span></td><td class="path"><a href="#private">/api/me/addresses/{address}</a></td><td data-i18n="d.ep.mineDel">Remove an address from your history</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3 id="config"><span class="m get">GET</span><code>/api/config</code></h3>
+          <p data-i18n="d.config.p">Public settings. Use domains to pick a domain and ttl_seconds to know how long mail is kept.</p>
+          <div class="pair"><div class="code" data-sample="config.req"></div><div class="code" data-sample="config.res"></div></div>
+        </section>
+
+        <section id="address">
+          <h2 data-i18n="d.s.address">Create an address</h2>
+          <h3><span class="m post">POST</span><code>/api/address</code></h3>
+          <p data-i18n="d.addr.p">Body is optional. Leave it empty for a random name on the default domain, or pass name and/or domain. A pasted name@domain picks its own domain. Anyone who knows an address can read it, so prefer random names in tests, or make it private.</p>
+          <div class="glass tbl-wrap">
+            <table class="etable">
+              <thead><tr><th data-i18n="d.f.field">Field</th><th data-i18n="d.f.type">Type</th><th data-i18n="d.col.desc">Description</th></tr></thead>
+              <tbody>
+                <tr><td class="path">name</td><td>string</td><td data-i18n="d.f.name">Optional. The part before @; letters, digits, dots, dashes, underscores. A full name@domain also sets the domain.</td></tr>
+                <tr><td class="path">domain</td><td>string</td><td data-i18n="d.f.domain">Optional. One of domains from /api/config; default is the first.</td></tr>
+                <tr><td class="path">private</td><td>boolean</td><td data-i18n="d.f.private">Optional. true makes the address readable only by you. Needs an account: sign in, or send your personal API key.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="code" data-sample="address.req"></div>
+          <div class="code" data-sample="address.res"></div>
+        </section>
+
+        <section id="inbox">
+          <h2 data-i18n="d.s.inbox">List messages</h2>
+          <h3><span class="m get">GET</span><code>/api/inbox/{address}</code></h3>
+          <p data-i18n="d.inbox.p">Newest first. code holds a detected one-time code and link a detected confirm or sign-in link (empty strings when none), so most tests never need to parse the body.</p>
+          <div class="code" data-sample="inbox.req"></div>
+          <div class="code" data-sample="inbox.res"></div>
+        </section>
+
+        <section id="message">
+          <h2 data-i18n="d.s.message">Read a message</h2>
+          <h3><span class="m get">GET</span><code>/api/inbox/{address}/{id}</code></h3>
+          <p data-i18n="d.msg.p">Everything from the list plus the recipient, envelope sender, Date header, plain text, HTML and the attachment list. blocked is true for file types the admin does not allow; those cannot be downloaded.</p>
+          <div class="code" data-sample="message.req"></div>
+          <div class="code" data-sample="message.res"></div>
+        </section>
+
+        <section id="files">
+          <h2 data-i18n="d.s.files">Raw, files, delete</h2>
+          <p data-i18n="d.files.p">Downloads are always sent as attachments. Delete answers {"ok": true}.</p>
+          <div class="code" data-sample="files"></div>
+        </section>
+
+        <section id="private">
+          <h2 data-i18n="d.s.private">Private addresses</h2>
+          <p data-i18n="d.priv.p1">A private address answers only to you: everyone else gets 404, as if it didn't exist, and nobody else can take the name. Mail still arrives normally. With a personal API key, a CI job can create one in a single call and read it with the same key.</p>
+          <div class="code" data-sample="private.req"></div>
+          <p data-i18n="d.priv.p2">Every address you create while signed in or with your key is kept in your history (also shown under Account → Addresses). Use the history endpoints to list it, flip private on or off, or remove an address. Your account can keep a limited number of private addresses; over that, the API answers 403.</p>
+          <div class="code" data-sample="mine.req"></div>
+          <div class="code" data-sample="mine.res"></div>
+        </section>
+
+        <section id="wait">
+          <h2 data-i18n="d.s.wait">Wait for a code in a test</h2>
+          <p data-i18n="d.wait.p">Poll every two seconds until a message with a code arrives, then give up after a timeout. Mail usually lands within a few seconds.</p>
+          <div class="code" data-sample="wait" data-tabs="bash,node,python"></div>
+        </section>
+
+        <section id="errors">
+          <h2 data-i18n="d.s.errors">Errors</h2>
+          <p data-i18n="d.err.p">Errors share one shape. message is meant for people; code is set when a program should react to it.</p>
+          <div class="code" data-sample="error"></div>
+          <div class="errs">
+            <div><b>400</b><span data-i18n="d.e400">Bad input: a name that is too short or long, has invalid characters, is reserved, or a domain that is not offered.</span></div>
+            <div><b>401</b><span><span data-i18n="d.e401">The site is private:</span> <code>"code": "locked"</code>. <span data-i18n="d.e401b">Use an API key.</span> <span data-i18n="d.e401c">Also: private: true or /api/me/* without an account or personal key.</span></span></div>
+            <div><b>403</b><span data-i18n="d.e403">Your account already has as many private addresses as it may keep.</span></div>
+            <div><b>404</b><span data-i18n="d.e404">Unknown address, or the message has expired or was deleted.</span></div>
+            <div><b>409</b><span data-i18n="d.e409">Someone else used that name recently, or it is private to someone else; pick another.</span></div>
+            <div><b>429</b><span data-i18n="d.e429">Rate limit reached (per IP, per account, or per API key). Back off and retry.</span></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <a class="brand" href="/"><img class="logo" data-logo src="/favicon.svg" alt="" width="28" height="28" /><span data-brand>MZInbox</span></a>
+      <nav class="foot-links" aria-label="Footer">
+        <a href="/" data-i18n="nav.inbox">Inbox</a><a href="/private" data-i18n="nav.priv">Gmail &amp; Outlook</a><a href="/developers" data-i18n="nav.dev">Developers</a><a href="/developers#endpoints" data-i18n="foot.api">JSON API</a>
+      </nav>
+      <p class="fnote" data-foot-note hidden></p>
+      <p class="foot-copy">© <span data-year></span> <span data-brand>MZInbox</span> · <span data-i18n="foot.ro">Receive-only · never sends</span> · <span data-i18n="foot.auto">Mail deletes itself</span></p>
+      <p class="foot-credit"><span data-i18n="foot.by">Developed by</span> <a href="https://github.com/mz-space" target="_blank" rel="noopener">MZ Space</a> · <span data-i18n="foot.also">Also by us:</span> <a href="https://mzpanel.com" target="_blank" rel="noopener">MZPanel</a></p>
+    </div>
+  </footer>
+  </div>
+</body>
+</html>

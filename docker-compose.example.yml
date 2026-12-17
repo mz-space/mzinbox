@@ -1,0 +1,28 @@
+# Example: self-hosted MZInbox using the official GHCR image.
+#
+# Two ways to receive mail:
+#   1. Cloudflare Email Routing (recommended — no port 25 needed):
+#      Remove the "25:2525" port line below, open /admin and add a Cloudflare token.
+#   2. Direct SMTP:
+#      Keep "25:2525" and point your domain's MX record at this server.
+services:
+  mzinbox:
+    image: ghcr.io/mz-space/mzinbox:latest
+    restart: unless-stopped
+    environment:
+      MZINBOX_DOMAINS: mail.example.com          # comma-separated
+      MZINBOX_PUBLIC_URL: https://inbox.example.com
+      MZINBOX_TTL: 24h
+      # Set an initial admin password (or omit to get a one-time setup token in logs):
+      # MZINBOX_ADMIN_PASSWORD: change-me-strong-password
+      # Outlook mailboxes (Sign in with Microsoft), see README:
+      # MZINBOX_MS_CLIENT_ID: 00000000-0000-0000-0000-000000000000
+      # MZINBOX_MS_CLIENT_SECRET: ...
+    ports:
+      - "25:2525"              # SMTP from the internet (remove if using Cloudflare Email Routing)
+      - "127.0.0.1:8080:8080"  # web/API, behind your TLS reverse proxy
+    volumes:
+      - mzinbox-data:/data
+
+volumes:
+  mzinbox-data:

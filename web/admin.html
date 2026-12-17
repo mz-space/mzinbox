@@ -1,0 +1,1115 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#06090d" />
+  <title>Admin — MZInbox</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/hanken-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/app.css" />
+  <link rel="stylesheet" href="/admin.css" />
+  <script src="/ui.js"></script>
+  <script src="/admin.js" defer></script>
+</head>
+<body class="admin">
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href="/admin"><img class="logo" data-logo src="/favicon.svg" alt="" width="34" height="34" /><span data-brand>MZInbox</span><span class="badge">Admin</span></a>
+      <nav class="admin-links" id="tabs" role="tablist" aria-label="Admin sections" hidden>
+        <button type="button" data-tab="overview" role="tab">Overview</button>
+        <button type="button" data-tab="domains" role="tab">Domains</button>
+        <button type="button" data-tab="users" role="tab">Users</button>
+        <button type="button" data-tab="settings" role="tab">Settings</button>
+        <button type="button" data-tab="senders" role="tab">Senders</button>
+        <button type="button" data-tab="messages" role="tab">Messages</button>
+        <button type="button" data-tab="access" role="tab">API &amp; access</button>
+        <button type="button" data-tab="account" role="tab">Account</button>
+      </nav>
+      <div class="nav-right">
+        <div class="menu-wrap" id="menu-wrap" hidden>
+          <button type="button" class="menu-btn" id="menu-btn" aria-haspopup="true" aria-controls="menu"><svg class="ic"><use href="#i-settings"/></svg><span id="menu-cur">Overview</span><svg class="ic chev" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div class="pop right menu-pop" id="menu" role="menu" hidden>
+            <div class="pop-h">Sections</div>
+            <button type="button" role="menuitem" data-tab="overview"><svg class="ic"><use href="#i-chart"/></svg>Overview</button>
+            <button type="button" role="menuitem" data-tab="domains"><svg class="ic"><use href="#i-globe"/></svg>Domains</button>
+            <button type="button" role="menuitem" data-tab="users"><svg class="ic"><use href="#i-users"/></svg>Users</button>
+            <button type="button" role="menuitem" data-tab="settings"><svg class="ic"><use href="#i-settings"/></svg>Settings</button>
+            <button type="button" role="menuitem" data-tab="senders"><svg class="ic"><use href="#i-ban"/></svg>Senders</button>
+            <button type="button" role="menuitem" data-tab="messages"><svg class="ic"><use href="#i-mail"/></svg>Messages</button>
+            <button type="button" role="menuitem" data-tab="access"><svg class="ic"><use href="#i-key"/></svg>API &amp; access</button>
+            <button type="button" role="menuitem" data-tab="account"><svg class="ic"><use href="#i-user"/></svg>Account</button>
+            <div class="pop-sep menu-extra"></div>
+            <a class="menu-extra" role="menuitem" href="/" target="_blank" rel="noopener"><svg class="ic"><use href="#i-external"/></svg>View site</a>
+            <button type="button" class="menu-extra" role="menuitem" data-theme-toggle><svg class="ic"><use href="#i-sun"/></svg>Switch theme</button>
+            <button type="button" class="menu-extra" role="menuitem" id="logout-m"><svg class="ic"><use href="#i-logout"/></svg>Sign out</button>
+          </div>
+        </div>
+        <a class="icon-btn hide-sm" href="/" target="_blank" rel="noopener" data-tip="" data-tip-pos="bottom" aria-label="View site"><svg class="ic"><use href="#i-external"/></svg></a>
+        <button type="button" class="icon-btn theme-toggle hide-sm" data-theme-toggle data-tip="" data-tip-pos="bottom" aria-label="Toggle light / dark theme">
+          <svg class="ic i-moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="ic i-sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+        </button>
+        <button id="logout" class="icon-btn hide-sm" type="button" data-tip="" data-tip-pos="bottom" aria-label="Sign out" hidden><svg class="ic"><use href="#i-logout"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page" id="page">
+  <main class="wrap admin-main">
+    <section id="gate" class="gate" hidden>
+      <form id="gate-form" class="glass ring gate-card">
+        <div class="dlg-icon"><svg class="ic lg"><use href="#i-shield"/></svg></div>
+        <h1 id="gate-title">Sign in</h1>
+        <p id="gate-lead" class="muted">Enter the admin password.</p>
+        <label class="fld" id="token-row" hidden><span>Setup token</span><input id="gate-token" class="field mono" autocomplete="off" spellcheck="false" placeholder="From the server log" /></label>
+        <label class="fld"><span>Email <small>"admin" for the original admin</small></span><input id="gate-email" class="field" type="text" autocomplete="username" placeholder="admin" spellcheck="false" /></label>
+        <label class="fld"><span>Password</span><input id="gate-pass" class="field" type="password" autocomplete="current-password" /></label>
+        <button class="btn btn-primary" type="submit" id="gate-btn">Sign in</button>
+        <p id="gate-err" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <!-- Overview -->
+    <section id="tab-overview" class="tab" hidden>
+      <div class="row-head" data-pat="signal">
+        <div><h2>Overview</h2><p class="muted">Traffic over the selected period.</p></div>
+        <div class="seg" id="range"><button type="button" data-days="7">7 days</button><button type="button" data-days="30" class="on">30 days</button><button type="button" data-days="90">90 days</button><button type="button" data-days="365">1 year</button></div>
+      </div>
+      <div class="cards">
+        <div class="glass card"><span class="card-ic"><svg class="ic"><use href="#i-plus"/></svg></span><span class="card-l">Addresses created</span><b id="k-created">–</b></div>
+        <div class="glass card"><span class="card-ic"><svg class="ic"><use href="#i-inbox"/></svg></span><span class="card-l">Messages received</span><b id="k-received">–</b></div>
+        <div class="glass card"><span class="card-ic warn"><svg class="ic"><use href="#i-ban"/></svg></span><span class="card-l">Refused (blocked senders)</span><b id="k-rejected">–</b></div>
+        <div class="glass card"><span class="card-ic violet"><svg class="ic"><use href="#i-database"/></svg></span><span class="card-l">Stored now</span><b id="k-stored">–</b><small id="k-db"></small></div>
+      </div>
+      <div class="glass panel pad">
+        <div class="legend"><span class="l-rec">Received</span><span class="l-cre">Addresses created</span></div>
+        <div id="chart" class="chart"></div>
+      </div>
+    </section>
+
+    <!-- Domains -->
+    <section id="tab-domains" class="tab" hidden>
+      <div class="row-head" data-pat="globe"><div><h2>Domains</h2><p class="muted">Where mail is accepted, and which domains visitors can pick.</p></div></div>
+      <div class="glass panel pad">
+        <form id="dom-form" class="inline-form dom-form">
+          <div class="seg via-seg" id="dom-via" role="radiogroup" aria-label="Receive mail via">
+            <button type="button" data-via="cloudflare" role="radio" data-tip="Cloudflare Email Routing"><svg class="cf-logo" viewBox="0 140.2 512 231.6" aria-hidden="true"><g transform="translate(0 -1)"><path fill="#fff" d="m404.7 240-10.6-4.2c-49.9 112.3-248.5 44-260.5 77.5-2 22.6 108.5 4.3 187.4 8.1 24.1 1.2 36.2 19.3 25.9 49l20.1.1c23.2-72.4 97.4-35.5 100.5-59.4-5-15.8-85.1-.1-62.8-71.1"/><path fill="#f4811f" d="M352.7 357.9c3.2-10.6 2.1-21.2-3.2-27.6s-12.7-10.6-22.3-11.7l-184.8-2.1c-1.1 0-2.1-1.1-3.2-1.1-1.1-1.1-1.1-2.1 0-3.2 1.1-2.1 2.1-3.2 4.2-3.2l185.9-2.1c22.3-1.1 45.7-19.1 54.2-40.4l10.6-27.6c0-1.1 1.1-2.1 0-3.2-11.7-54.2-60.5-94.5-117.9-94.5-53.1 0-98.8 34-114.7 81.8-10.6-7.4-23.4-11.7-38.2-10.6-25.5 2.1-45.7 23.4-48.9 48.9-1.1 6.4 0 12.7 1.1 19.1-41.5 1-75.5 35-75.5 77.5 0 4.2 0 7.4 1.1 11.7 0 2.1 2.1 3.2 3.2 3.2h341c2.1 0 4.3-1.1 4.3-3.2z"/><path fill="#faad3f" d="M411.1 238.9h-5.3c-1.1 0-2.1 1.1-3.2 2.1l-7.4 25.5c-3.2 10.6-2.1 21.2 3.2 27.6s12.7 10.6 22.3 11.7L460 308c1.1 0 2.1 1.1 3.2 1.1 1.1 1.1 1.1 2.1 0 3.2-1.1 2.1-2.1 3.2-4.2 3.2l-40.4 2.1c-22.3 1.1-45.7 19.1-54.2 40.4l-2.1 9.6c-1.1 1.1 0 3.2 2.1 3.2h140.2c2.1 0 3.2-1.1 3.2-3.2 2.1-8.5 4.2-18.1 4.2-27.6 0-55.4-45.7-101.1-100.9-101.1"/></g></svg>Cloudflare</button>
+            <button type="button" data-via="mx" role="radio" data-tip="Straight to this server on port 25"><svg class="ic sm"><use href="#i-server"/></svg>Direct MX</button>
+          </div>
+          <div class="in-wrap">
+            <input id="dom-name" class="field mono" placeholder="mail.example.com" autocomplete="off" spellcheck="false" aria-label="Domain name" />
+            <span class="in-toggle" data-tip="Hidden domains still receive mail"><span id="dom-public-l">Public</span><button type="button" class="switch" role="switch" aria-checked="true" id="dom-public" aria-labelledby="dom-public-l"></button></span>
+          </div>
+          <button class="btn btn-primary" type="submit" id="dom-add"><svg class="ic"><use href="#i-plus"/></svg>Add domain</button>
+        </form>
+        <p class="small hint" id="via-hint"></p>
+        <p id="dom-err" class="error" role="alert" hidden></p>
+        <div class="tok-pick" id="tok-pick" hidden>
+          <div class="tok-pick-h"><span class="via-l">Cloudflare token</span><span class="small" id="tok-match"></span></div>
+          <div class="tok-opts" id="tok-opts" role="radiogroup" aria-label="Cloudflare token"></div>
+          <form class="tok-new" id="tok-new" hidden>
+            <label class="fld"><span>Name <small>optional</small></span><input id="new-tok-label" class="field" name="mzt-tok-name" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="Account name" /></label>
+            <label class="fld grow"><span>API token</span><input id="new-tok" class="field mono secret-in" type="text" name="mzt-cf-token" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Paste the token" /></label>
+            <button class="btn btn-glass" type="submit" id="tok-save" data-tip="Save it without adding a domain">Save token</button>
+          </form>
+          <div class="tok-new-more" id="tok-new-more" hidden>
+            <p class="small tok-why" id="tok-why"></p>
+          <details class="perm-guide" id="cf-perms" open>
+            <summary><svg class="ic sm"><use href="#i-key"/></svg>How to create a token, and which permissions<svg class="ic sm chev"><use href="#i-arrow"/></svg></summary>
+            <ol class="dns-steps">
+              <li>Open <a class="link" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">Cloudflare → My Profile → API Tokens<svg class="ic xs"><use href="#i-external"/></svg></a>, press <b>Create Token</b>, then <b>Custom token → Get started</b>. Any name works, e.g. <code>MZInbox</code>.</li>
+              <li>Under <b>Permissions</b>, add one line per row below: pick the <b>scope</b> in the first box, the <b>permission</b> in the second (copy it and paste to search), then tick the <b>access</b> shown.</li>
+              <li><b>Account Resources:</b> Include → your account. <b>Zone Resources:</b> Include → All zones from that account, or Specific zone → each domain you will add.</li>
+              <li><b>Continue to summary → Create Token</b>, copy it, and paste it here or straight into the add-domain form above.</li>
+            </ol>
+            <div class="perm-tbl" id="perm-tbl"></div>
+            <p class="small perm-note"><svg class="ic xs"><use href="#i-info"/></svg><span>Edit already includes Read. <b>Zone Settings</b> and <b>DNS Settings</b> are different permissions: MZInbox needs Zone Settings.</span></p>
+          </details>
+          </div>
+        </div>
+      </div>
+      <div class="glass panel tbl-scroll"><table class="tbl fixed" id="dom-table"><colgroup><col /><col class="c-sw" /><col class="c-sw" /><col class="c-mx" /><col class="c-act" /></colgroup><thead><tr><th>Domain</th><th>Active</th><th>Public</th><th>Mail in</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="glass panel pad dns-guide" id="dns-guide">
+        <h3>DNS setup</h3>
+        <div id="dns-body"></div>
+      </div>
+    </section>
+
+    <!-- Mailboxes -->
+
+    <!-- Users -->
+    <section id="tab-users" class="tab" hidden>
+      <div class="row-head" data-pat="hex">
+        <div><h2>Users</h2><p class="muted" id="us-sum">Accounts on this site. Each user only sees their own resources.</p></div>
+      </div>
+      <div class="glass panel tbl-scroll"><table class="tbl fixed" id="us-table"><colgroup><col /><col class="c-role" /><col class="c-st" /><col class="c-mbx" /><col class="c-when" /><col class="c-when" /><col class="c-act" /></colgroup>
+        <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Mailboxes</th><th>Joined</th><th>Last sign-in</th><th></th></tr></thead><tbody></tbody></table></div>
+      <p id="us-err" class="error" role="alert" hidden></p>
+
+      <div class="adm-stack">
+        <form id="us-set-form" class="glass panel pad adm-sec" novalidate>
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic"><svg class="ic"><use href="#i-users"/></svg></div>
+              <div class="sec-h-t">
+                <h3>User settings</h3>
+                <p class="small">Control new registrations and per-user mailbox quota.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <div class="sec-save-grp">
+                <span class="ok-note" id="us-set-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span>Saved</span></span>
+                <button type="submit" class="btn btn-primary btn-sm" id="us-set-save" disabled>Save</button>
+              </div>
+            </div>
+          </div>
+          <div class="s-rows">
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="us-mbmax">Mailboxes per user</label>
+                <p class="s-row-d">Maximum connected Gmail, Outlook, or IMAP mailboxes per account.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="us-mbmax" class="field mono s-num" type="number" min="1" max="1000" />
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <span class="s-row-l" id="us-open-l">Open sign-ups</span>
+                <p class="s-row-d">Allow visitors to create new accounts on this site.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <button type="button" class="switch" role="switch" aria-checked="true" id="us-open" aria-labelledby="us-open-l"></button>
+              </div>
+            </div>
+          </div>
+          <p id="us-set-err" class="error" role="alert" hidden></p>
+        </form>
+
+        <form id="mo-form" class="glass panel pad adm-sec mo-panel" data-p="" autocomplete="off">
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic off" id="mo-ic"><svg class="ic"><use href="#i-mail"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Password reset by email</h3>
+                <p class="small" id="mo-state">Off. Users reset with recovery codes or an admin reset link.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <div class="seg mo-prov" id="mo-prov" role="radiogroup" aria-label="Provider">
+                <button type="button" data-p="" role="radio">Off</button>
+                <button type="button" data-p="smtp" role="radio">SMTP</button>
+                <button type="button" data-p="resend" role="radio">Resend</button>
+                <button type="button" data-p="cloudflare" role="radio">Cloudflare</button>
+              </div>
+              <div class="sec-save-grp">
+                <span class="ok-note" id="mo-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span>Saved</span></span>
+                <button type="submit" class="btn btn-primary btn-sm" id="mo-save" disabled>Save</button>
+              </div>
+            </div>
+          </div>
+          <div class="mo-body">
+            <div class="mo-fields">
+              <div class="mo-row mo-all">
+                <label class="fld">
+                  <span>Sender</span>
+                  <input id="mo-from" class="field" placeholder="MZInbox &lt;noreply@yourdomain.com&gt;" />
+                  <small>Must be an address the provider lets you send from.</small>
+                </label>
+              </div>
+              <div class="mo-row mo-row-smtp mo-smtp">
+                <label class="fld">
+                  <span>SMTP server</span>
+                  <input id="mo-host" class="field mono" placeholder="smtp.example.com" />
+                  <small>Outbound mail server hostname.</small>
+                </label>
+                <label class="fld">
+                  <span>Port</span>
+                  <input id="mo-port" class="field mono" type="number" placeholder="587" />
+                  <small>Blank = default.</small>
+                </label>
+                <div class="fld">
+                  <span>Security</span>
+                  <div id="mo-tls"></div>
+                  <small>STARTTLS or TLS.</small>
+                </div>
+              </div>
+              <div class="mo-row mo-row-2 mo-smtp">
+                <label class="fld">
+                  <span>Username</span>
+                  <input id="mo-user" class="field mono" autocomplete="off" data-lpignore="true" placeholder="Optional" />
+                  <small>Leave blank for unauthenticated local relays.</small>
+                </label>
+                <label class="fld">
+                  <span>Password</span>
+                  <input id="mo-pass" class="field mono secret-in" autocomplete="off" data-lpignore="true" data-1p-ignore />
+                  <small>Stored on the server; leave blank to keep current.</small>
+                </label>
+              </div>
+              <div class="mo-row mo-resend">
+                <label class="fld">
+                  <span>Resend API key</span>
+                  <input id="mo-rkey" class="field mono secret-in" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="re_…" />
+                  <small>resend.com → API Keys (sending access). Verify the sender's domain in Resend.</small>
+                </label>
+              </div>
+              <div class="mo-row mo-row-2 mo-cloudflare">
+                <label class="fld">
+                  <span>Account ID</span>
+                  <input id="mo-acc" class="field mono" placeholder="32-character account id" />
+                  <small>Found on the right sidebar of your Cloudflare dashboard.</small>
+                </label>
+                <label class="fld">
+                  <span>API token</span>
+                  <input id="mo-cft" class="field mono secret-in" autocomplete="off" data-lpignore="true" data-1p-ignore />
+                  <small>Cloudflare Email Sending token for the onboarded sender domain.</small>
+                </label>
+              </div>
+            </div>
+            <div class="mo-test-bar">
+              <div class="mo-test">
+                <input id="mo-to" class="field" type="email" placeholder="Send a test to… e.g. you@gmail.com" aria-label="Send a test email to" />
+                <button type="button" class="btn btn-glass" id="mo-test">Send test</button>
+              </div>
+            </div>
+          </div>
+          <p id="mo-err" class="error" role="alert" hidden></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="tab-settings" class="tab" hidden>
+      <div class="row-head" data-pat="circuit">
+        <div><h2>Settings</h2><p class="muted">Changes apply right away, no restart needed.</p></div>
+      </div>
+      <div class="adm-stack" id="set-sections">
+        <form id="set-brand-form" class="glass panel pad adm-sec" novalidate>
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic"><svg class="ic"><use href="#i-globe"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Site &amp; branding</h3>
+                <p class="small">Site name, footer note, accent colour and custom logo.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <div class="sec-save-grp">
+                <span class="ok-note" id="set-brand-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span>Saved</span></span>
+                <button class="btn btn-primary btn-sm" type="submit" id="set-brand-save" disabled>Save</button>
+              </div>
+            </div>
+          </div>
+          <div class="s-rows">
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="set-brand-name">Name</label>
+                <p class="s-row-d">Shown in the header, page title and outgoing emails.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="set-brand-name" class="field s-ctrl-w" data-k="brand" maxlength="60" />
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="set-footer-note">Footer note</label>
+                <p class="s-row-d">Optional short line shown in the public site footer.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="set-footer-note" class="field s-ctrl-w" data-k="footer_text" maxlength="300" placeholder="Optional line in the footer" />
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Accent colour</span>
+                <p class="s-row-d">Empty uses the default green for buttons, links and highlights.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <div class="accent-row">
+                  <div class="swatches" id="swatches" role="radiogroup" aria-label="Accent colour"></div>
+                  <div class="hex"><span class="hex-dot" id="hex-dot"></span><input id="accent" class="field mono" maxlength="7" placeholder="#34e39b" spellcheck="false" aria-label="Accent hex" /></div>
+                </div>
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Logo</span>
+                <p class="s-row-d">PNG, JPEG, WebP or SVG, up to 256 KB. Saved immediately.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <div class="logo-row">
+                  <div class="logo-prev"><img id="logo-prev" src="/favicon.svg" alt="Current logo" /></div>
+                  <div class="logo-acts">
+                    <button type="button" class="btn btn-glass btn-sm" id="logo-up"><svg class="ic"><use href="#i-upload"/></svg>Upload logo</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="logo-del" hidden>Remove</button>
+                    <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p id="logo-err" class="error" role="alert" hidden></p>
+          <p id="set-brand-err" class="error" role="alert" hidden></p>
+        </form>
+
+        <form id="set-ret-form" class="glass panel pad adm-sec" novalidate>
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic"><svg class="ic"><use href="#i-mail"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Messages &amp; retention</h3>
+                <p class="small">Message lifetime, per-address caps, pinning and attachment limits.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <div class="sec-save-grp">
+                <span class="ok-note" id="set-ret-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span>Saved</span></span>
+                <button class="btn btn-primary btn-sm" type="submit" id="set-ret-save" disabled>Save</button>
+              </div>
+            </div>
+          </div>
+          <div class="s-rows">
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="ttl-val">Delete messages after</label>
+                <p class="s-row-d">Normal lifetime before messages expire automatically.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <div class="unit s-ctrl-w">
+                  <input id="ttl-val" class="field mono" type="number" min="1" aria-label="Lifetime" />
+                  <div id="ttl-unit" class="unit-dd"></div>
+                </div>
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="set-per-inbox">Most messages per address</label>
+                <p class="s-row-d">Hard cap. The oldest unpinned message is deleted first.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="set-per-inbox" class="field mono s-num" data-k="per_inbox" type="number" min="1" max="500" />
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Always keep newest messages</span>
+                <p class="s-row-d">0 = off. Active inboxes stay non-empty; abandoned ones expire after the set days.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <div class="s-pair">
+                  <label class="s-mini"><span>Count</span><input id="set-keep-latest" class="field mono" data-k="keep_latest" type="number" min="0" max="500" /></label>
+                  <label class="s-mini"><span>Max days</span><input id="set-keep-days" class="field mono" data-k="keep_days" type="number" min="1" max="365" /></label>
+                </div>
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Let visitors keep (pin) messages</span>
+                <p class="s-row-d">0 = off. Counted from pinning; unpinning returns the normal lifetime.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <div class="s-pair">
+                  <label class="s-mini"><span>Pins</span><input id="set-pin-max" class="field mono" data-k="pin_max" type="number" min="0" max="500" /></label>
+                  <label class="s-mini"><span>Days</span><input id="set-pin-days" class="field mono" data-k="pin_days" type="number" min="1" max="365" /></label>
+                </div>
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="set-max-size">Largest message (MB)</label>
+                <p class="s-row-d">Maximum size of a single incoming email including attachments.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="set-max-size" class="field mono s-num" data-k="max_size_mb" type="number" min="1" max="50" />
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="set-attach">Allowed attachment types</label>
+                <p class="s-row-d">Empty allows every type. Disallowed files show as "file type blocked".</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="set-attach" class="field mono s-ctrl-w" data-k="attach_types" data-list placeholder="pdf, png, jpg, txt" />
+              </div>
+            </div>
+          </div>
+          <p class="ret-sum small" id="ret-sum"></p>
+          <p id="set-ret-err" class="error" role="alert" hidden></p>
+        </form>
+
+        <form id="set-addr-form" class="glass panel pad adm-sec" novalidate>
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic"><svg class="ic"><use href="#i-user"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Addresses</h3>
+                <p class="small">Custom name bounds, random generator and reserved-name protection.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <div class="sec-save-grp">
+                <span class="ok-note" id="set-addr-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span>Saved</span></span>
+                <button class="btn btn-primary btn-sm" type="submit" id="set-addr-save" disabled>Save</button>
+              </div>
+            </div>
+          </div>
+          <div class="s-rows">
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Custom name length</span>
+                <p class="s-row-d">Shortest and longest allowed custom address names.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <div class="s-pair">
+                  <label class="s-mini"><span>Min</span><input id="set-name-min" class="field mono" data-k="name_min" type="number" min="1" max="32" /></label>
+                  <label class="s-mini"><span>Max</span><input id="set-name-max" class="field mono" data-k="name_max" type="number" min="1" max="64" /></label>
+                </div>
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Random name style</span>
+                <p class="s-row-d">Format used when generating new random addresses.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <div id="rand-style" class="s-ctrl-w"></div>
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="set-rand-len">Random name length</label>
+                <p class="s-row-d">Used by "Easy to read" and "Random characters".</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="set-rand-len" class="field mono s-num" data-k="random_len" type="number" min="6" max="24" />
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <span class="s-row-l" id="builtin-l">Sensitive-name protection</span>
+                <p class="s-row-d">Block role accounts, brands, banks, government and offensive words (EN + VI), including look-alikes like <code>p4ypal.help</code>.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <button type="button" class="switch" role="switch" aria-checked="true" id="builtin-on" aria-labelledby="builtin-l"></button>
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="set-reuse-days">Block name reuse (days)</label>
+                <p class="s-row-d">Prevent reusing a name another visitor used recently. 0 = off.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="set-reuse-days" class="field mono s-num" data-k="reuse_days" type="number" min="0" max="365" />
+              </div>
+            </div>
+            <div class="s-row stack-sm s-row-top">
+              <div class="s-row-info">
+                <label class="s-row-l" for="set-forbidden">Your reserved names</label>
+                <p class="s-row-d">One per line. <code>*</code> is a wildcard, e.g. <code>*bank*</code>.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <textarea id="set-forbidden" class="field s-ctrl-w" data-k="forbidden" data-list rows="4"></textarea>
+              </div>
+            </div>
+            <div class="s-row stack-sm s-row-top">
+              <div class="s-row-info">
+                <label class="s-row-l" for="nt-name">Try a name</label>
+                <p class="s-row-d">Check a candidate against saved rules and preview random samples.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <div class="nt-wrap s-ctrl-w">
+                  <div class="name-test"><input class="field mono" id="nt-name" placeholder="e.g. paypal.support" autocomplete="off" spellcheck="false" /><button type="button" class="btn btn-glass" id="nt-go">Check</button></div>
+                  <p class="nt-result" id="nt-result" hidden></p>
+                  <div class="nt-samples" id="nt-samples" hidden></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p id="set-addr-err" class="error" role="alert" hidden></p>
+        </form>
+
+        <form id="set-lim-form" class="glass panel pad adm-sec" novalidate>
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic"><svg class="ic"><use href="#i-zap"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Limits</h3>
+                <p class="small">Rate limits and quotas. Site API keys have their own per-minute budget.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <div class="sec-save-grp">
+                <span class="ok-note" id="set-lim-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span>Saved</span></span>
+                <button class="btn btn-primary btn-sm" type="submit" id="set-lim-save" disabled>Save</button>
+              </div>
+            </div>
+          </div>
+          <div class="s-sub-h">Anonymous visitors <small>per IP</small></div>
+          <div class="s-rows">
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="lim-new-h">New addresses per hour</label>
+                <p class="s-row-d">Addresses an anonymous IP can create per hour.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="lim-new-h" class="field mono s-num" data-k="new_per_hour" type="number" min="1" />
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="lim-reads-m">Inbox reads per minute</label>
+                <p class="s-row-d">Polling and message read requests per IP each minute.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="lim-reads-m" class="field mono s-num" data-k="reads_per_min" type="number" min="10" />
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="lim-smtp-m">Incoming mail per minute</label>
+                <p class="s-row-d">Messages accepted per sending IP each minute.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="lim-smtp-m" class="field mono s-num" data-k="smtp_per_min" type="number" min="1" />
+              </div>
+            </div>
+          </div>
+          <div class="s-sub-h">Signed-in users <small>per account; admins have no caps on counts</small></div>
+          <div class="s-rows">
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="lim-unew-h">New addresses per hour</label>
+                <p class="s-row-d">Addresses a signed-in account can create per hour.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="lim-unew-h" class="field mono s-num" data-k="user_new_per_hour" type="number" min="1" />
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="lim-ureads-m">Inbox reads per minute</label>
+                <p class="s-row-d">Inbox read requests per signed-in account each minute.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="lim-ureads-m" class="field mono s-num" data-k="user_reads_per_min" type="number" min="10" />
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="lim-ukey-m">Personal API key, requests per minute</label>
+                <p class="s-row-d">Shared per-minute request budget for each personal API key.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="lim-ukey-m" class="field mono s-num" data-k="user_key_per_min" type="number" min="10" />
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="lim-keys-u">API keys per user</label>
+                <p class="s-row-d">Maximum personal API keys an account can create.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="lim-keys-u" class="field mono s-num" data-k="keys_per_user" type="number" min="1" />
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="lim-priv-u">Private addresses per user</label>
+                <p class="s-row-d">Maximum private addresses an account can keep.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="lim-priv-u" class="field mono s-num" data-k="private_per_user" type="number" min="1" />
+              </div>
+            </div>
+            <div class="s-row">
+              <div class="s-row-info">
+                <label class="s-row-l" for="lim-mb-u">Connected mailboxes per user</label>
+                <p class="s-row-d">Maximum external mailboxes connected per account.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="lim-mb-u" class="field mono s-num" data-k="mailboxes_per_user" type="number" min="1" />
+              </div>
+            </div>
+          </div>
+          <p id="set-lim-err" class="error" role="alert" hidden></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Senders -->
+    <section id="tab-senders" class="tab" hidden>
+      <div class="row-head" data-pat="mesh">
+        <div><h2>Senders</h2><p class="muted">Refuse or allow mail by sender.</p></div>
+      </div>
+      <div class="adm-stack">
+        <form id="snd-block-form" class="glass panel pad adm-sec">
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic"><svg class="ic"><use href="#i-ban"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Blocked senders</h3>
+                <p class="small">Refused at delivery (SMTP 550) on both envelope and From header.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <div class="sec-save-grp">
+                <span class="ok-note" id="snd-block-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span>Saved</span></span>
+                <button class="btn btn-primary btn-sm" type="submit" id="snd-block-save" disabled>Save</button>
+              </div>
+            </div>
+          </div>
+          <div class="sec-body">
+            <label class="fld">
+              <span>Blocked addresses or domains</span>
+              <textarea id="snd-block" class="field" rows="5" spellcheck="false" placeholder="spam@site.com&#10;bad-domain.com"></textarea>
+              <small>One per line: <code>user@site.com</code>, <code>site.com</code> or <code>@site.com</code> (subdomains included).</small>
+            </label>
+          </div>
+          <p id="snd-block-err" class="error" role="alert" hidden></p>
+        </form>
+
+        <form id="snd-allow-form" class="glass panel pad adm-sec">
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic"><svg class="ic"><use href="#i-check"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Only accept from</h3>
+                <p class="small">Leave empty to accept everyone; when filled, all other senders are refused.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <div class="sec-save-grp">
+                <span class="ok-note" id="snd-allow-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span>Saved</span></span>
+                <button class="btn btn-primary btn-sm" type="submit" id="snd-allow-save" disabled>Save</button>
+              </div>
+            </div>
+          </div>
+          <div class="sec-body">
+            <label class="fld">
+              <span>Allowed addresses or domains</span>
+              <textarea id="snd-allow" class="field" rows="5" spellcheck="false" placeholder="Leave empty to accept everyone"></textarea>
+              <small>One per line: <code>user@site.com</code>, <code>site.com</code> or <code>@site.com</code> (subdomains included).</small>
+            </label>
+          </div>
+          <p id="snd-allow-err" class="error" role="alert" hidden></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Messages -->
+    <section id="tab-messages" class="tab" hidden>
+      <div class="row-head" data-pat="mail"><div><h2>Messages</h2><p class="muted" id="msg-total">&nbsp;</p></div>
+        <div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="msg-q" class="field" placeholder="Search recipient, sender or subject" aria-label="Search messages" /></div></div>
+      <p id="msg-err" class="error" role="alert" hidden></p>
+      <div class="glass panel"><table class="tbl fixed" id="msg-table"><colgroup><col /><col class="c-to" /><col class="c-when" /><col class="c-act1" /></colgroup><thead><tr><th>Message</th><th>To</th><th>Received</th><th></th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <!-- API & access -->
+    <section id="tab-access" class="tab" hidden>
+      <div class="row-head" data-pat="terminal"><div><h2>API &amp; access</h2><p class="muted">Site-wide keys and the private-site lock. Users create their own personal keys in their account.</p></div></div>
+      <div class="adm-stack">
+        <form id="lock-form" class="glass panel pad adm-sec">
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic" id="lock-ic"><svg class="ic"><use href="#i-lock"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Private site</h3>
+                <p class="small" id="lock-state">Public: anyone can use the site.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <div class="sec-save-grp">
+                <span class="ok-note" id="lock-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span>Saved</span></span>
+                <button class="btn btn-primary btn-sm" type="submit" id="lock-save" disabled>Save</button>
+              </div>
+            </div>
+          </div>
+          <div class="s-rows">
+            <div class="s-row">
+              <div class="s-row-info">
+                <span class="s-row-l" id="lock-on-l">Require site password</span>
+                <p class="s-row-d">Visitors enter the password once per browser (remembered for 30 days). API keys keep working.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <button type="button" class="switch" role="switch" aria-checked="false" id="lock-on" aria-labelledby="lock-on-l"></button>
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="lock-pass">Site password</label>
+                <p class="s-row-d" id="lock-pass-hint">At least 6 characters. Required before turning the lock on.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="lock-pass" class="field s-ctrl-w" type="password" autocomplete="new-password" minlength="6" placeholder="6+ characters" />
+              </div>
+            </div>
+          </div>
+          <p id="lock-err" class="error" role="alert" hidden></p>
+        </form>
+
+        <div class="glass panel pad adm-sec">
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic"><svg class="ic"><use href="#i-key"/></svg></div>
+              <div class="sec-h-t">
+                <h3>API keys</h3>
+                <p class="small">For scripts and CI. Send as <code>Authorization: Bearer mzt_…</code> or <code>X-API-Key</code>. See <a href="/developers" target="_blank" rel="noopener" class="link">the developer docs</a>.</p>
+              </div>
+            </div>
+          </div>
+          <div class="sec-body">
+            <form id="key-form" class="inline-form">
+              <input id="key-name" class="field" placeholder="Name, e.g. CI pipeline" maxlength="60" aria-label="Key name" />
+              <div class="per"><input id="key-per" class="field" type="number" min="1" max="100000" value="300" aria-label="Requests per minute" /><span>/ min</span></div>
+              <button class="btn btn-primary" type="submit"><svg class="ic"><use href="#i-plus"/></svg>Create key</button>
+            </form>
+          </div>
+          <p id="key-err" class="error" role="alert" hidden></p>
+        </div>
+        <div class="glass panel tbl-scroll"><table class="tbl" id="key-table"><thead><tr><th>Name</th><th>Key</th><th>Limit</th><th>Created</th><th>Last used</th><th>Uses</th><th></th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- Account -->
+    <section id="tab-account" class="tab" hidden>
+      <div class="row-head" data-pat="hex"><div><h2>Account</h2><p class="muted">Admin password, encrypted backups, and settings export.</p></div></div>
+      <div class="adm-stack">
+        <form id="pw-form" class="glass panel pad adm-sec">
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic"><svg class="ic"><use href="#i-lock"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Change password</h3>
+                <p class="small">Other signed-in browsers are signed out immediately.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <div class="sec-save-grp">
+                <span class="ok-note" id="pw-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span>Saved</span></span>
+                <button class="btn btn-primary btn-sm" type="submit" id="pw-save" disabled>Save</button>
+              </div>
+            </div>
+          </div>
+          <div class="s-rows">
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="pw-cur">Current password</label>
+                <p class="s-row-d">Verify your existing admin password.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="pw-cur" class="field s-ctrl-w" type="password" autocomplete="current-password" />
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="pw-new">New password</label>
+                <p class="s-row-d">At least 10 characters.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="pw-new" class="field s-ctrl-w" type="password" autocomplete="new-password" minlength="10" placeholder="10+ characters" />
+              </div>
+            </div>
+          </div>
+          <p id="pw-msg" class="error" role="alert" hidden></p>
+        </form>
+
+        <form id="bak-form" class="glass panel pad adm-sec" data-prov="r2" novalidate>
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic off" id="bak-ic"><svg class="ic"><use href="#i-cloud"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Backup</h3>
+                <p class="small" id="bak-state">Automatic encrypted snapshots to S3-compatible storage.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <div class="sec-save-grp">
+                <span class="ok-note" id="bak-ok" hidden><svg class="ic sm"><use href="#i-check"/></svg><span>Saved</span></span>
+                <button class="btn btn-primary btn-sm" type="submit" id="bak-save" disabled>Save</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="s-sub-h">Destination <small>Cloudflare R2, Backblaze B2, AWS S3, or MinIO</small></div>
+          <div class="s-rows">
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Provider</span>
+                <p class="s-row-d" id="bak-ep-hint">Cloudflare R2 uses region <code>auto</code> and path-style URLs.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <div id="bak-prov" class="dd s-ctrl-w"></div>
+              </div>
+            </div>
+            <div class="s-row stack-sm bak-r2-only">
+              <div class="s-row-info">
+                <label class="s-row-l" for="bak-acc">Account ID</label>
+                <p class="s-row-d">Endpoint: <code id="bak-r2-preview">https://&lt;account-id&gt;.r2.cloudflarestorage.com</code></p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="bak-acc" class="field mono s-ctrl-w" autocomplete="off" spellcheck="false" placeholder="32-character account ID" />
+              </div>
+            </div>
+            <div class="s-row stack-sm bak-region-only" hidden>
+              <div class="s-row-info">
+                <label class="s-row-l" for="bak-region">Region</label>
+                <p class="s-row-d" id="bak-region-hint">e.g. <code>us-east-1</code></p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="bak-region" class="field mono s-ctrl-w" autocomplete="off" spellcheck="false" placeholder="us-east-1" />
+              </div>
+            </div>
+            <div class="s-row stack-sm bak-ep-only" hidden>
+              <div class="s-row-info">
+                <label class="s-row-l" for="bak-ep">Endpoint URL</label>
+                <p class="s-row-d" id="bak-ep-desc">Full <code>https://</code> or <code>http://</code> endpoint for MinIO or custom S3.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="bak-ep" class="field mono s-ctrl-w" autocomplete="off" spellcheck="false" placeholder="https://minio.example.com:9000" />
+              </div>
+            </div>
+            <div class="s-row bak-ps-only" hidden>
+              <div class="s-row-info">
+                <span class="s-row-l">Path-style addressing</span>
+                <p class="s-row-d">Use <code>endpoint/bucket/key</code> instead of bucket subdomains (recommended for MinIO).</p>
+              </div>
+              <div class="s-row-ctrl">
+                <button type="button" class="switch" id="bak-ps" role="switch" aria-checked="true" aria-label="Path-style addressing"></button>
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="bak-bucket">Bucket</label>
+                <p class="s-row-d">Existing bucket where encrypted archives and manifests are stored.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="bak-bucket" class="field mono s-ctrl-w" autocomplete="off" spellcheck="false" placeholder="mzinbox-backups" />
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="bak-ak">Access Key ID</label>
+                <p class="s-row-d">Key with read, write, list, and delete permission on the bucket.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="bak-ak" class="field mono s-ctrl-w" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore />
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="bak-sk">Secret Access Key</label>
+                <p class="s-row-d" id="bak-sk-hint">Stored encrypted at rest and never shown again.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="bak-sk" class="field mono secret-in s-ctrl-w" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="Secret access key" />
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="bak-prefix">Key prefix <small class="muted">(optional)</small></label>
+                <p class="s-row-d">Folder inside the bucket. Retention pruning only deletes MZInbox backups under this prefix.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="bak-prefix" class="field mono s-ctrl-w" autocomplete="off" spellcheck="false" placeholder="mzinbox" />
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Connection check</span>
+                <p class="s-row-d">Uploads, reads back, and deletes a tiny probe object.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <button type="button" class="btn btn-glass btn-sm" id="bak-test"><svg class="ic"><use href="#i-zap"/></svg>Test connection</button>
+              </div>
+            </div>
+          </div>
+          <p id="bak-test-msg" class="error" role="alert" hidden></p>
+
+          <div class="s-sub-h">Encryption <small>age scrypt (.tar.gz.age)</small></div>
+          <div class="s-rows">
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="bak-pass">Backup passphrase</label>
+                <p class="s-row-d" id="bak-pass-hint">At least 8 characters. Stored encrypted so scheduled runs work unattended.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <input id="bak-pass" class="field s-ctrl-w" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore placeholder="8+ characters" />
+              </div>
+            </div>
+          </div>
+          <div class="callout warn bak-warn"><svg class="ic"><use href="#i-alert"/></svg><span>Save this passphrase in a password manager. Losing it makes every encrypted backup permanently unreadable — there is no recovery path.</span></div>
+
+          <div class="s-sub-h">Schedule &amp; retention</div>
+          <div class="s-rows">
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Automatic schedule</span>
+                <p class="s-row-d" id="bak-tz-hint">Runs in-process using server local time; never overlaps active runs.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <div id="bak-sched" class="dd s-ctrl-w"></div>
+              </div>
+            </div>
+            <div class="s-row stack-sm" id="bak-time-row" hidden>
+              <div class="s-row-info">
+                <span class="s-row-l">Run time</span>
+                <p class="s-row-d" id="bak-time-desc">Hour of day (server local time).</p>
+              </div>
+              <div class="s-row-ctrl bak-time-ctrl">
+                <div id="bak-weekday" class="dd bak-wd-dd" hidden></div>
+                <div id="bak-hour" class="dd bak-hr-dd"></div>
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <label class="s-row-l" for="bak-keep">Keep newest</label>
+                <p class="s-row-d">Older backups with the configured prefix are pruned automatically after each backup.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <div class="unit"><input id="bak-keep" class="field s-num" type="number" min="1" max="3650" value="14" /><em>backups</em></div>
+              </div>
+            </div>
+          </div>
+          <p id="bak-err" class="error" role="alert" hidden></p>
+        </form>
+
+        <div class="glass panel pad adm-sec" id="bak-list-card">
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic"><svg class="ic"><use href="#i-history"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Backups &amp; restore</h3>
+                <p class="small" id="bak-bucket-sum">Configure a destination above to list and restore backups.</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <button type="button" class="btn btn-glass btn-sm" id="bak-refresh"><svg class="ic"><use href="#i-refresh"/></svg>Refresh</button>
+              <button type="button" class="btn btn-primary btn-sm" id="bak-now" disabled><svg class="ic"><use href="#i-upload"/></svg>Backup now</button>
+            </div>
+          </div>
+
+          <div class="bak-stats" id="bak-stats">
+            <div class="bak-stat"><span class="bak-stat-l">Last run</span><div class="bak-stat-v" id="bak-last">Never</div></div>
+            <div class="bak-stat"><span class="bak-stat-l">Next run</span><div class="bak-stat-v" id="bak-next">Off</div></div>
+            <div class="bak-stat"><span class="bak-stat-l">Bucket total</span><div class="bak-stat-v" id="bak-total">–</div></div>
+          </div>
+          <p id="bak-run-msg" class="error" role="alert" hidden></p>
+
+          <div class="bak-tbl-wrap tbl-scroll">
+            <table class="tbl bak-tbl" id="bak-table">
+              <thead><tr><th>Date</th><th class="bak-col-ver">Version</th><th>Size</th><th class="actions"></th></tr></thead>
+              <tbody><tr class="empty-row"><td colspan="4">No backups found.</td></tr></tbody>
+            </table>
+          </div>
+
+          <div class="s-rows bak-upload-rows">
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Restore from file</span>
+                <p class="s-row-d">Upload an encrypted <code>.tar.gz.age</code> backup file downloaded earlier.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <button type="button" class="btn btn-glass btn-sm" id="bak-up-btn"><svg class="ic"><use href="#i-upload"/></svg>Upload &amp; restore</button>
+                <input id="bak-up-file" type="file" accept=".age,application/octet-stream" hidden />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass panel pad adm-sec">
+          <div class="sec-h">
+            <div class="sec-h-main">
+              <div class="sec-ic"><svg class="ic"><use href="#i-database"/></svg></div>
+              <div class="sec-h-t">
+                <h3>Backup settings</h3>
+                <p class="small">Settings and the domain list as JSON (no messages, no passwords).</p>
+              </div>
+            </div>
+            <div class="sec-h-acts">
+              <span class="ver-pill" id="ver"></span>
+            </div>
+          </div>
+          <div class="s-rows">
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Export configuration</span>
+                <p class="s-row-d">Download current settings and domains as a JSON file.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <a class="btn btn-glass btn-sm" href="/admin/api/export" download><svg class="ic"><use href="#i-download"/></svg>Export JSON</a>
+              </div>
+            </div>
+            <div class="s-row stack-sm">
+              <div class="s-row-info">
+                <span class="s-row-l">Import configuration</span>
+                <p class="s-row-d">Restore settings and domains from an exported JSON file.</p>
+              </div>
+              <div class="s-row-ctrl">
+                <button type="button" class="btn btn-glass btn-sm" id="imp-btn"><svg class="ic"><use href="#i-upload"/></svg>Import JSON</button>
+                <input id="imp" type="file" accept="application/json,.json" hidden />
+              </div>
+            </div>
+          </div>
+          <p id="imp-msg" class="error" role="alert" hidden></p>
+        </div>
+      </div>
+    </section>
+  </main>
+  </div>
+
+  <dialog id="tok-dlg" class="dlg" aria-labelledby="tok-dlg-t">
+    <div class="dlg-in">
+      <div class="dlg-icon"><svg class="ic lg"><use href="#i-key"/></svg></div>
+      <h3 id="tok-dlg-t">Cloudflare token</h3>
+      <p id="tok-dlg-p">Pick the saved token that manages this domain. Only tokens that see its zone can be chosen.</p>
+      <div class="tok-dlg-list" id="tok-dlg-list" role="radiogroup" aria-label="Token"></div>
+      <p id="tok-dlg-err" class="error" role="alert" hidden></p>
+      <div class="dlg-actions"><button type="button" class="btn btn-glass" data-close>Cancel</button><button type="button" class="btn btn-primary" id="tok-dlg-ok">Use this token</button></div>
+    </div>
+  </dialog>
+  <dialog id="reset-dlg" class="dlg" aria-labelledby="reset-dlg-t">
+    <div class="dlg-in">
+      <div class="dlg-icon"><svg class="ic lg"><use href="#i-key"/></svg></div>
+      <h3 id="reset-dlg-t">Password reset link</h3>
+      <p>Send this to <b id="reset-who"></b>. It lets them choose a new password once and expires in 48 hours.</p>
+      <div class="secret"><code id="reset-link"></code><button type="button" class="btn btn-primary btn-sm" id="reset-copy"><svg class="ic"><use href="#i-copy"/></svg>Copy</button></div>
+      <div class="dlg-actions one"><button type="button" class="btn btn-glass" data-close>Done</button></div>
+    </div>
+  </dialog>
+  <dialog id="key-dlg" class="dlg" aria-labelledby="key-dlg-t">
+    <div class="dlg-in">
+      <div class="dlg-icon"><svg class="ic lg"><use href="#i-key"/></svg></div>
+      <h3 id="key-dlg-t">Your new API key</h3>
+      <p>Copy it now and keep it somewhere safe. For your security it won't be shown again.</p>
+      <div class="secret"><code id="key-secret"></code><button type="button" class="btn btn-primary btn-sm" id="key-copy"><svg class="ic"><use href="#i-copy"/></svg>Copy</button></div>
+      <div class="callout warn"><svg class="ic"><use href="#i-alert"/></svg><span>Anyone holding this key can read any inbox on this site, even while it is private.</span></div>
+      <div class="dlg-actions one"><button type="button" class="btn btn-glass" data-close>I've saved it</button></div>
+    </div>
+  </dialog>
+  <dialog id="bak-restore-dlg" class="dlg" aria-labelledby="bak-res-t">
+    <form id="bak-res-form" class="dlg-in" method="dialog">
+      <div class="dlg-icon danger"><svg class="ic lg"><use href="#i-alert"/></svg></div>
+      <h3 id="bak-res-t">Restore backup</h3>
+      <p id="bak-res-info"></p>
+      <div class="callout warn"><svg class="ic"><use href="#i-alert"/></svg><span>This replaces the live database with the backup. The archive checksum and SQLite integrity are verified first, and a local safety snapshot is used to roll back automatically on any error.</span></div>
+      <div class="bak-res-flds">
+        <label class="fld">
+          <span>Backup passphrase</span>
+          <input id="bak-res-pass" class="field" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="Re-enter backup passphrase" />
+        </label>
+        <label class="fld">
+          <span>Type <code>RESTORE</code> to confirm</span>
+          <input id="bak-res-confirm" class="field mono" autocomplete="off" spellcheck="false" placeholder="RESTORE" />
+        </label>
+      </div>
+      <p id="bak-res-err" class="error" role="alert" hidden></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn btn-glass" data-close>Cancel</button>
+        <button type="submit" class="btn btn-danger solid" id="bak-res-ok" disabled>Restore now</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
